@@ -21,12 +21,18 @@ New design in the style of Gym Tracker, and all items of the roadmap.
   or 0–16+ ft): one tap saves the shot.
 - Club strip and bag as in strokes_gained, with the average carry per club.
 - Units: meters, or yards and feet as in strokes_gained.
+- Own distance for every drill with a fixed target ("Wedge to a fixed
+  distance", "Chip from a fixed distance") and a short explanation per drill.
+- In yards mode the drills use round numbers (150–190 yd, 15–50 ft).
 
 ### Changed
 - Cloud sync merges per shot (removed shots stay removed, latest edit wins).
 - The target of the next shot is saved, so a restart does not change it.
 - Text sizes follow Gym Tracker (12-22 px), with text scaling up to 130%.
 - Carry input: Save is only active with a valid distance (no error text).
+- Calmer design: large titles on the tabs, small titles with a back arrow on
+  pages you open; purple only for actions; one place for history; rows open
+  a page, only buttons start a session.
 
 ### Fixed
 - Older unfinished sessions are finished at start-up, so only one session runs.
