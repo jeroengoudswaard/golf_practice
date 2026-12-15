@@ -1,20 +1,26 @@
 import 'dart:math';
+
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
+
 import 'firebase_options.dart';
+import 'models/club.dart';
 import 'models/drill.dart';
 import 'models/drill_catalog.dart';
 import 'models/practice_session.dart';
 import 'models/practice_shot.dart';
 import 'screens/library_screen.dart';
+import 'screens/settings_screen.dart';
 import 'screens/stats_screen.dart';
+import 'services/club_bag.dart';
 import 'services/cloud_sync.dart';
 import 'services/google_auth.dart';
 import 'services/practice_recommendations.dart';
 import 'services/storage_choice.dart';
 import 'storage/backend_factory.dart';
 import 'storage/practice_repository.dart';
+import 'theme.dart';
 
 bool _firebaseReady = false;
 
@@ -41,26 +47,7 @@ class ShotWizardApp extends StatelessWidget {
     return MaterialApp(
       title: 'Shot Wizard',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF9370DB)),
-        textTheme: const TextTheme(
-          bodyMedium: TextStyle(fontSize: 18),
-          titleLarge: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-        ),
-        filledButtonTheme: FilledButtonThemeData(
-          style: FilledButton.styleFrom(
-            minimumSize: const Size(64, 52),
-            textStyle: const TextStyle(fontSize: 18),
-          ),
-        ),
-        outlinedButtonTheme: OutlinedButtonThemeData(
-          style: OutlinedButton.styleFrom(
-            minimumSize: const Size(64, 52),
-            textStyle: const TextStyle(fontSize: 18),
-          ),
-        ),
-      ),
+      theme: buildShotWizardTheme(),
       home: const PracticeHome(),
     );
   }
@@ -74,7 +61,7 @@ class PracticeHome extends StatefulWidget {
 }
 
 class _PracticeHomeState extends State<PracticeHome> {
-  static const Color _brand = Color(0xFF9370DB);
+  static const Color _brand = shotWizardPurple;
 
   late final PracticeRepository repo =
       PracticeRepository(makeStorageBackend());
@@ -97,6 +84,11 @@ class _PracticeHomeState extends State<PracticeHome> {
   bool busy = false;
   String message = 'Loading...';
 
+  // Club bag and the club used for the next shots.
+  List<String> bag = List<String>.of(GolfClubs.defaultBag);
+  String club = 'GW';
+  String? _clubArea;
+
   // The target belongs to one specific shot of one specific session.
   double target = 70;
   String? _targetSessionId;
@@ -118,6 +110,7 @@ class _PracticeHomeState extends State<PracticeHome> {
   Future<void> initialize() async {
     try {
       final stored = await choiceService.load();
+      bag = await ClubBagService.load();
       if (!mounted) return;
       setState(() => choice = stored);
       await reload();
@@ -142,6 +135,24 @@ class _PracticeHomeState extends State<PracticeHome> {
       }
       message = 'Saved locally';
     });
+    await _ensureClub(active?.drill ?? selectedDrill);
+  }
+
+  /// Picks the club for the drill's area: the last one used there
+  /// (if still in the bag), otherwise the default for that area.
+  Future<void> _ensureClub(Drill drill) async {
+    if (_clubArea == drill.area.name && (bag.contains(club) || club == 'P')) {
+      return;
+    }
+    final resolved = await ClubBagService.clubFor(drill.area, bag);
+    _clubArea = drill.area.name;
+    if (mounted) setState(() => club = resolved);
+  }
+
+  Future<void> _selectClub(String value) async {
+    final area = (active?.drill ?? selectedDrill).area;
+    setState(() => club = value);
+    await ClubBagService.rememberClub(area, value);
   }
 
   /// Generates a new target only when the shot or session has changed.
@@ -170,42 +181,29 @@ class _PracticeHomeState extends State<PracticeHome> {
         random.nextDouble() * (drill.maxDistance - drill.minDistance);
   }
 
-  String _defaultClub(PracticeArea area) {
-    switch (area) {
-      case PracticeArea.driver:
-        return 'D';
-      case PracticeArea.woods:
-        return '5W';
-      case PracticeArea.longIrons:
-        return '5i';
-      case PracticeArea.wedges:
-        return 'GW';
-      case PracticeArea.chipping:
-        return 'PW';
-      case PracticeArea.putting:
-        return 'P';
-    }
-  }
-
   bool _isMeasured(Drill drill) =>
       drill.measurement == MeasurementType.carry ||
       drill.measurement == MeasurementType.proximity;
 
-  Future<void> execute(Future<void> Function() action) async {
-    if (busy) return;
+  /// Runs an action, reloads, and reports whether it succeeded.
+  Future<bool> execute(Future<void> Function() action) async {
+    if (busy) return false;
     setState(() => busy = true);
+    var ok = false;
     try {
       await action();
       await reload();
+      ok = true;
     } catch (e) {
       if (mounted) setState(() => message = 'Error: $e');
     } finally {
       if (mounted) setState(() => busy = false);
     }
+    return ok;
   }
 
-  Future<void> selectStorage(StorageChoice value) async {
-    await execute(() async {
+  Future<bool> selectStorage(StorageChoice value) {
+    return execute(() async {
       if (value == StorageChoice.local) {
         await _sync?.stop();
       } else {
@@ -221,6 +219,7 @@ class _PracticeHomeState extends State<PracticeHome> {
   }
 
   Future<void> startPractice() async {
+    await _ensureClub(selectedDrill);
     await execute(() async {
       final now = DateTime.now().toUtc();
       await repo.upsert(
@@ -268,7 +267,7 @@ class _PracticeHomeState extends State<PracticeHome> {
     final shot = PracticeShot(
       id: uuid.v4(),
       index: session.shots.length,
-      clubId: _defaultClub(drill.area),
+      clubId: club,
       targetMeters: target,
       measuredMeters: measured,
       success: success,
@@ -299,6 +298,12 @@ class _PracticeHomeState extends State<PracticeHome> {
     });
   }
 
+  void _snack(String text) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(text, style: const TextStyle(fontSize: 16))),
+    );
+  }
+
   Future<void> openLibrary() async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
@@ -306,17 +311,14 @@ class _PracticeHomeState extends State<PracticeHome> {
           onSelect: (drill) {
             Navigator.of(routeContext).pop();
             if (active != null) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Finish the current session first'),
-                ),
-              );
+              _snack('Finish the current session first');
               return;
             }
             setState(() {
               selectedDrill = drill;
               recommendation = null;
             });
+            _ensureClub(drill);
           },
         ),
       ),
@@ -329,12 +331,42 @@ class _PracticeHomeState extends State<PracticeHome> {
       if (!mounted) return;
       await Navigator.of(context).push<void>(
         MaterialPageRoute<void>(
-          builder: (_) => StatsScreen(sessions: sessions),
+          builder: (routeContext) => StatsScreen(
+            sessions: sessions,
+            onPractise: (drill) {
+              Navigator.of(routeContext).pop();
+              if (active != null) {
+                _snack('Finish the current session first');
+                return;
+              }
+              setState(() {
+                selectedDrill = drill;
+                recommendation = null;
+              });
+              startPractice();
+            },
+          ),
         ),
       );
     } catch (e) {
       if (mounted) setState(() => message = 'Could not load stats: $e');
     }
+  }
+
+  Future<void> openSettings() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => SettingsScreen(
+          storage: choice,
+          onSelectStorage: selectStorage,
+        ),
+      ),
+    );
+    final newBag = await ClubBagService.load();
+    if (!mounted) return;
+    bag = newBag;
+    _clubArea = null; // check the club against the new bag
+    await _ensureClub(active?.drill ?? selectedDrill);
   }
 
   Future<void> suggestPractice() async {
@@ -354,41 +386,31 @@ class _PracticeHomeState extends State<PracticeHome> {
     await startPractice();
   }
 
-  void showStorageSettings() {
-    showModalBottomSheet<void>(
-      context: context,
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text(
-                'Storage',
-                style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-              ),
-              ListTile(
-                title: const Text('Local only'),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  selectStorage(StorageChoice.local);
+  // ---------------------------------------------------------------- UI
+
+  Widget _clubPicker() {
+    final items = GolfClubs.ordered(<String>{...bag, club});
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        const Text('Club', style: TextStyle(fontSize: 18)),
+        const SizedBox(width: 12),
+        DropdownButton<String>(
+          value: club,
+          style: Theme.of(context).textTheme.titleMedium,
+          items: [
+            for (final id in items)
+              DropdownMenuItem<String>(value: id, child: Text(id)),
+          ],
+          onChanged: busy
+              ? null
+              : (value) {
+                  if (value != null) _selectClub(value);
                 },
-              ),
-              ListTile(
-                title: const Text('Google cloud'),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  selectStorage(StorageChoice.google);
-                },
-              ),
-            ],
-          ),
         ),
-      ),
+      ],
     );
   }
-
-  // ---------------------------------------------------------------- UI
 
   Widget _storageChoiceView() {
     return Column(
@@ -443,7 +465,9 @@ class _PracticeHomeState extends State<PracticeHome> {
           textAlign: TextAlign.center,
           style: const TextStyle(fontSize: 18),
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 12),
+        _clubPicker(),
+        const SizedBox(height: 16),
         FilledButton.icon(
           onPressed: busy ? null : suggestPractice,
           icon: const Icon(Icons.auto_awesome),
@@ -481,6 +505,8 @@ class _PracticeHomeState extends State<PracticeHome> {
     final measuredDrill = _isMeasured(drill);
     final limitReached = session.shots.length >= drill.maxShots;
     final canRecord = !busy && !limitReached;
+    final String tolerance =
+        drill.tolerance.toStringAsFixed(drill.tolerance < 1 ? 1 : 0);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -503,23 +529,30 @@ class _PracticeHomeState extends State<PracticeHome> {
         Text(
           limitReached
               ? 'Shot limit reached \u00b7 finish the session'
-              : '${_defaultClub(drill.area)} \u00b7 '
-                  'Shot ${session.shots.length + 1} of ${drill.maxShots}'
-                  ' \u00b7 \u00b1${drill.tolerance.toStringAsFixed(drill.tolerance < 1 ? 1 : 0)} m',
+              : 'Shot ${session.shots.length + 1} of ${drill.maxShots}'
+                  ' \u00b7 \u00b1$tolerance m',
           textAlign: TextAlign.center,
           style: const TextStyle(fontSize: 18),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 12),
+        _clubPicker(),
+        const SizedBox(height: 16),
         if (measuredDrill) ...[
+          Text(
+            drill.measurement == MeasurementType.proximity
+                ? 'Distance remaining to hole (m)'
+                : 'Actual carry (m)',
+            style: const TextStyle(fontSize: 16),
+          ),
+          const SizedBox(height: 6),
           TextField(
             controller: measuredController,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             style: const TextStyle(fontSize: 18),
-            decoration: InputDecoration(
-              labelText: drill.measurement == MeasurementType.proximity
-                  ? 'Distance remaining to hole (m)'
-                  : 'Actual carry (m)',
-              border: const OutlineInputBorder(),
+            decoration: const InputDecoration(
+              border: OutlineInputBorder(),
+              hintText: 'e.g. 72',
+              hintStyle: TextStyle(fontSize: 16),
             ),
           ),
           const SizedBox(height: 12),
@@ -534,6 +567,8 @@ class _PracticeHomeState extends State<PracticeHome> {
                   value.name.toUpperCase(),
                   style: const TextStyle(fontSize: 16),
                 ),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
                 selected: contact == value,
                 onSelected: (_) => setState(() {
                   contact = contact == value ? null : value;
@@ -594,9 +629,9 @@ class _PracticeHomeState extends State<PracticeHome> {
             onPressed: openStats,
           ),
           IconButton(
-            tooltip: 'Storage settings',
+            tooltip: 'Settings',
             icon: const Icon(Icons.settings_outlined),
-            onPressed: showStorageSettings,
+            onPressed: openSettings,
           ),
         ],
       ),

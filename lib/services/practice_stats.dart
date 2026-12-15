@@ -1,51 +1,328 @@
 import '../models/drill.dart';
+import '../models/drill_goals.dart';
 import '../models/practice_session.dart';
 import '../models/practice_shot.dart';
 
 class DrillStats {
   final String drillId;
-  final int sessions, shots, measured, contactErrors;
+  final int sessions, shots, measured, outcomes, contactErrors;
   final double? successRate, meanErrorMeters, meanLeaveMeters;
   final DateTime? lastPractised;
-  const DrillStats({required this.drillId,required this.sessions,required this.shots,
-    required this.measured,required this.contactErrors,this.successRate,
-    this.meanErrorMeters,this.meanLeaveMeters,this.lastPractised});
-  bool get enoughData => shots>=12;
+  const DrillStats({
+    required this.drillId,
+    required this.sessions,
+    required this.shots,
+    required this.measured,
+    required this.contactErrors,
+    this.outcomes = 0,
+    this.successRate,
+    this.meanErrorMeters,
+    this.meanLeaveMeters,
+    this.lastPractised,
+  });
+  bool get enoughData => shots >= PracticeStats.minShots;
 }
+
+enum Trend { improving, stable, declining, insufficient }
+
+class TrendResult {
+  final Trend trend;
+  final String detail;
+  const TrendResult(this.trend, this.detail);
+}
+
+/// How a drill stands against its own goal. [gap] is 0 at or better than
+/// goal, and grows the further the result is from the goal.
+class GoalProgress {
+  final double gap;
+  final String metric;
+  final String goal;
+  const GoalProgress({
+    required this.gap,
+    required this.metric,
+    required this.goal,
+  });
+  bool get belowGoal => gap > 0;
+}
+
+class DrillReport {
+  final Drill drill;
+  final DrillStats stats;
+  final GoalProgress? progress;
+  final TrendResult trend;
+  final int? daysSincePractice;
+  const DrillReport({
+    required this.drill,
+    required this.stats,
+    required this.progress,
+    required this.trend,
+    required this.daysSincePractice,
+  });
+}
+
 class PracticeStats {
+  const PracticeStats._();
+
+  /// Shots needed before a result is judged, and per block in a trend.
+  static const int minShots = 12;
+
+  /// A trend needs at least this change between the two blocks.
+  static const double _successChange = 0.08; // 8 percentage points
+  static const double _distanceChange = 0.10; // 10 percent
+
+  static double _clamp(double v, double low, double high) =>
+      v < low ? low : (v > high ? high : v);
+
+  static bool _isMeasured(Drill d) =>
+      d.measurement == MeasurementType.carry ||
+      d.measurement == MeasurementType.proximity;
+
+  static double _mean(Iterable<double> values) {
+    var sum = 0.0;
+    var n = 0;
+    for (final v in values) {
+      sum += v;
+      n++;
+    }
+    return n == 0 ? 0.0 : sum / n;
+  }
+
   static DrillStats forDrill(Iterable<PracticeSession> all, String drillId) {
-    final sessions=all.where((s)=>!s.deleted && s.drill.id==drillId).toList();
-    final shots=sessions.expand((s)=>s.shots).toList();
-    final drill=sessions.isEmpty?null:sessions.first.drill;
-    final outcomes=shots.where((s)=>s.success!=null).toList();
-    final measured=shots.where((s)=>s.measuredMeters!=null).toList();
-    double? error,leave;
-    if(measured.isNotEmpty && drill!=null) {
-      if(drill.measurement==MeasurementType.carry) {
-        error=measured.map((s)=>(s.measuredMeters!-s.targetMeters).abs()).reduce((a,b)=>a+b)/measured.length;
-      } else if(drill.measurement==MeasurementType.proximity) {
-        leave=measured.map((s)=>s.measuredMeters!).reduce((a,b)=>a+b)/measured.length;
+    final sessions =
+        all.where((s) => !s.deleted && s.drill.id == drillId).toList();
+    final shots = sessions.expand((s) => s.shots).toList();
+    final drill = sessions.isEmpty ? null : sessions.first.drill;
+    final outcomes = shots.where((s) => s.success != null).toList();
+    final measured = shots.where((s) => s.measuredMeters != null).toList();
+    double? error;
+    double? leave;
+    if (measured.isNotEmpty && drill != null) {
+      if (drill.measurement == MeasurementType.carry) {
+        error = _mean(
+            measured.map((s) => (s.measuredMeters! - s.targetMeters).abs()));
+      } else if (drill.measurement == MeasurementType.proximity) {
+        leave = _mean(measured.map((s) => s.measuredMeters!));
       }
     }
-    final dates=sessions.map((s)=>s.updatedAt).toList()..sort();
-    return DrillStats(drillId:drillId,sessions:sessions.length,shots:shots.length,
-      measured:measured.length,contactErrors:shots.where((s)=>s.contact==Contact.fat||s.contact==Contact.thin||s.contact==Contact.heel).length,
-      successRate:outcomes.isEmpty?null:outcomes.where((s)=>s.success==true).length/outcomes.length,
-      meanErrorMeters:error,meanLeaveMeters:leave,
-      lastPractised:dates.isEmpty?null:dates.last);
+    final dates = sessions.map((s) => s.updatedAt).toList()..sort();
+    return DrillStats(
+      drillId: drillId,
+      sessions: sessions.length,
+      shots: shots.length,
+      measured: measured.length,
+      outcomes: outcomes.length,
+      contactErrors: shots
+          .where((s) =>
+              s.contact == Contact.fat ||
+              s.contact == Contact.thin ||
+              s.contact == Contact.heel)
+          .length,
+      successRate: outcomes.isEmpty
+          ? null
+          : outcomes.where((s) => s.success == true).length / outcomes.length,
+      meanErrorMeters: error,
+      meanLeaveMeters: leave,
+      lastPractised: dates.isEmpty ? null : dates.last,
+    );
   }
-  static Map<PracticeArea,List<DrillStats>> byArea(Iterable<PracticeSession> all) {
-    final ids=all.where((s)=>!s.deleted).map((s)=>s.drill.id).toSet();
-    return {for(final area in PracticeArea.values)
-      area:[for(final id in ids)
-        if(all.any((s)=>!s.deleted && s.drill.id==id && s.drill.area==area)) forDrill(all,id)]};
+
+  /// Result against the drill's own goal, or null when there is not enough
+  /// data (fewer than [minShots] usable shots).
+  static GoalProgress? progress(Drill drill, DrillStats s) {
+    if (drill.measurement == MeasurementType.proximity) {
+      final leave = s.meanLeaveMeters;
+      if (leave == null || s.measured < minShots) return null;
+      final goal = DrillGoals.distanceGoal(drill);
+      return GoalProgress(
+        gap: _clamp(leave / goal - 1.0, 0.0, 2.0),
+        metric: 'Average leave ${leave.toStringAsFixed(1)} m',
+        goal: 'Goal: ${goal.toStringAsFixed(1)} m or less',
+      );
+    }
+    if (drill.measurement == MeasurementType.carry) {
+      final error = s.meanErrorMeters;
+      if (error == null || s.measured < minShots) return null;
+      final goal = DrillGoals.distanceGoal(drill);
+      return GoalProgress(
+        gap: _clamp(error / goal - 1.0, 0.0, 2.0),
+        metric: 'Average carry error ${error.toStringAsFixed(1)} m',
+        goal: 'Goal: ${goal.toStringAsFixed(1)} m or less',
+      );
+    }
+    final rate = s.successRate;
+    if (rate == null || s.outcomes < minShots) return null;
+    final goal = DrillGoals.successGoal(drill.id);
+    return GoalProgress(
+      gap: _clamp((goal - rate) / goal, 0.0, 1.0),
+      metric: 'Success ${(rate * 100).round()}%',
+      goal: 'Goal: ${(goal * 100).round()}% or more',
+    );
   }
-  static String insight(DrillStats s,MeasurementType type) {
-    if(s.shots==0)return 'Not practised yet';
-    if(!s.enoughData)return 'Collect at least 12 shots before judging performance';
-    if(type==MeasurementType.proximity && s.meanLeaveMeters!=null)return 'Average leave: ${s.meanLeaveMeters!.toStringAsFixed(1)} m';
-    if(type==MeasurementType.carry && s.meanErrorMeters!=null)return 'Average carry error: ${s.meanErrorMeters!.toStringAsFixed(1)} m';
-    if(s.successRate!=null)return 'Success: ${(s.successRate!*100).round()}%';
+
+  // ---------------------------------------------------------------- trend
+
+  static bool _sameSettings(Drill a, Drill b) =>
+      a.measurement == b.measurement &&
+      a.mode == b.mode &&
+      a.minDistance == b.minDistance &&
+      a.maxDistance == b.maxDistance &&
+      a.tolerance == b.tolerance;
+
+  static List<PracticeShot> _usableShots(PracticeSession s, Drill drill) {
+    final measured = _isMeasured(drill);
+    return s.shots
+        .where((x) => measured ? x.measuredMeters != null : x.success != null)
+        .toList();
+  }
+
+  static double? _windowValue(List<PracticeSession> sessions, Drill drill) {
+    final shots = sessions.expand((s) => _usableShots(s, drill)).toList();
+    if (shots.isEmpty) return null;
+    if (drill.measurement == MeasurementType.proximity) {
+      return _mean(shots.map((s) => s.measuredMeters!));
+    }
+    if (drill.measurement == MeasurementType.carry) {
+      return _mean(
+          shots.map((s) => (s.measuredMeters! - s.targetMeters).abs()));
+    }
+    return shots.where((s) => s.success == true).length / shots.length;
+  }
+
+  /// Compares the latest block of finished sessions with the block before
+  /// it. Each block needs at least [minShots] usable shots, and only
+  /// sessions with the same drill settings are compared.
+  static TrendResult trendFor(Iterable<PracticeSession> all, String drillId) {
+    final sessions = all
+        .where((s) =>
+            !s.deleted &&
+            s.status == SessionStatus.completed &&
+            s.drill.id == drillId)
+        .toList()
+      ..sort((a, b) => a.updatedAt.compareTo(b.updatedAt));
+    if (sessions.isEmpty) {
+      return const TrendResult(Trend.insufficient, 'Not practised yet');
+    }
+    final drill = sessions.last.drill;
+    final comparable =
+        sessions.where((s) => _sameSettings(s.drill, drill)).toList();
+
+    final recent = <PracticeSession>[];
+    final previous = <PracticeSession>[];
+    var recentCount = 0;
+    var previousCount = 0;
+    for (final s in comparable.reversed) {
+      final n = _usableShots(s, drill).length;
+      if (recentCount < minShots) {
+        recent.add(s);
+        recentCount += n;
+      } else if (previousCount < minShots) {
+        previous.add(s);
+        previousCount += n;
+      } else {
+        break;
+      }
+    }
+    if (recentCount < minShots || previousCount < minShots) {
+      return TrendResult(
+          Trend.insufficient, 'Needs two blocks of $minShots+ shots');
+    }
+    final recentValue = _windowValue(recent, drill);
+    final previousValue = _windowValue(previous, drill);
+    if (recentValue == null || previousValue == null) {
+      return const TrendResult(Trend.insufficient, 'Not enough data');
+    }
+
+    if (_isMeasured(drill)) {
+      // Lower is better (leave, or carry error).
+      final double change;
+      if (previousValue <= 0) {
+        change = recentValue > 0.1 ? 1.0 : 0.0;
+      } else {
+        change = (recentValue - previousValue) / previousValue;
+      }
+      final Trend trend;
+      if (change <= -_distanceChange) {
+        trend = Trend.improving;
+      } else if (change >= _distanceChange) {
+        trend = Trend.declining;
+      } else {
+        trend = Trend.stable;
+      }
+      return TrendResult(
+        trend,
+        '${previousValue.toStringAsFixed(1)} m \u2192 '
+        '${recentValue.toStringAsFixed(1)} m',
+      );
+    }
+
+    // Higher is better (share of successful shots).
+    final diff = recentValue - previousValue;
+    final Trend trend;
+    if (diff >= _successChange) {
+      trend = Trend.improving;
+    } else if (diff <= -_successChange) {
+      trend = Trend.declining;
+    } else {
+      trend = Trend.stable;
+    }
+    return TrendResult(
+      trend,
+      '${(previousValue * 100).round()}% \u2192 '
+      '${(recentValue * 100).round()}%',
+    );
+  }
+
+  // --------------------------------------------------------------- report
+
+  /// One report per drill with at least one finished session, ordered by
+  /// practice area. Finished sessions only.
+  static List<DrillReport> reports(Iterable<PracticeSession> all,
+      {DateTime? now}) {
+    final today = now ?? DateTime.now().toUtc();
+    final completed = all
+        .where((s) => !s.deleted && s.status == SessionStatus.completed)
+        .toList();
+    final latestById = <String, PracticeSession>{};
+    for (final s in completed) {
+      final current = latestById[s.drill.id];
+      if (current == null || s.updatedAt.isAfter(current.updatedAt)) {
+        latestById[s.drill.id] = s;
+      }
+    }
+    final result = <DrillReport>[];
+    for (final entry in latestById.entries) {
+      final drill = entry.value.drill;
+      final stats = forDrill(completed, entry.key);
+      final last = stats.lastPractised;
+      result.add(DrillReport(
+        drill: drill,
+        stats: stats,
+        progress: progress(drill, stats),
+        trend: trendFor(completed, entry.key),
+        daysSincePractice: last == null ? null : today.difference(last).inDays,
+      ));
+    }
+    result.sort((a, b) {
+      final byArea = a.drill.area.index.compareTo(b.drill.area.index);
+      return byArea != 0 ? byArea : a.drill.id.compareTo(b.drill.id);
+    });
+    return result;
+  }
+
+  static String insight(DrillStats s, MeasurementType type) {
+    if (s.shots == 0) return 'Not practised yet';
+    if (!s.enoughData) {
+      return 'Collect at least 12 shots before judging performance';
+    }
+    if (type == MeasurementType.proximity && s.meanLeaveMeters != null) {
+      return 'Average leave: ${s.meanLeaveMeters!.toStringAsFixed(1)} m';
+    }
+    if (type == MeasurementType.carry && s.meanErrorMeters != null) {
+      return 'Average carry error: ${s.meanErrorMeters!.toStringAsFixed(1)} m';
+    }
+    if (s.successRate != null) {
+      return 'Success: ${(s.successRate! * 100).round()}%';
+    }
     return 'Record measured outcomes to see progress';
   }
 }
