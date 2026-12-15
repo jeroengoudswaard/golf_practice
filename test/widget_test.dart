@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:golf_practice/app.dart';
 import 'package:golf_practice/models/drill_catalog.dart';
+import 'package:golf_practice/models/shot_shape.dart';
 import 'package:golf_practice/models/drill_goals.dart';
 import 'package:golf_practice/services/practice_service.dart';
 import 'package:golf_practice/storage/memory_backend.dart';
@@ -179,6 +180,50 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Erin'));
     await tester.pumpAndSettle();
     expect(service.active!.shots.single.success, isTrue);
+  });
+
+  testWidgets('shape ladder: the call replaces the distance, one tap per ball',
+      (tester) async {
+    await pump(tester);
+    await doe(tester, service.start(DrillCatalog.byId('driver_shape_ladder')));
+    await tester.pumpAndSettle();
+    expect(find.text('VOLGENDE BAL'), findsOneWidget);
+    expect(find.text('MAX FADE'), findsOneWidget);
+    expect(find.text('Zo veel mogelijk bocht, eindig op je doel'), findsOneWidget);
+    expect(find.text('210 m'), findsNothing);
+
+    // A miss with its type is one tap.
+    await tester.tap(find.byKey(const Key('vorm_mis_wrongWay')));
+    await tester.pumpAndSettle();
+    final eerste = service.active!.shots.single;
+    expect(eerste.success, isFalse);
+    expect(eerste.shapeMiss, ShapeMiss.wrongWay);
+    expect(find.text('Mis · Verkeerde kant'), findsOneWidget);
+
+    expect(find.text('FADE'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('vorm_raak')));
+    await tester.pumpAndSettle();
+    expect(service.active!.shots.last.success, isTrue);
+
+    // Straight: no miss types, just Hit or Miss.
+    expect(find.text('RECHT'), findsOneWidget);
+    expect(find.byKey(const Key('vorm_mis_wrongWay')), findsNothing);
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Mis'));
+    await tester.pumpAndSettle();
+    expect(service.active!.shots.last.success, isFalse);
+    expect(service.active!.shots.last.shapeMiss, isNull);
+
+    // The miss type can be corrected afterwards.
+    await tester.tap(find.text('Mis · Verkeerde kant'));
+    await tester.pumpAndSettle();
+    expect(find.text('Max fade'), findsWidgets);
+    await tester.tap(find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.byKey(const Key('vorm_mis_tooMuch'))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Opslaan'));
+    await tester.pumpAndSettle();
+    expect(service.active!.shots.first.shapeMiss, ShapeMiss.tooMuch);
   });
 
   testWidgets('a shot can be deleted and the delete undone', (tester) async {

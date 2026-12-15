@@ -5,6 +5,10 @@
 New design in the style of Gym Tracker, and all items of the roadmap.
 
 ### Added
+- Shape drills: "Driver: call the shape" and "Irons: call the shape" (the app
+  calls fade or draw for every ball) and "Driver shape ladder" (max fade, fade,
+  straight, draw, max draw). One tap per ball: Hit, or what went wrong (wrong
+  way, too little, too much). Progress shows the results by shape.
 - Four tabs (Practice, Drills, Progress, More), a navigation rail on wide
   screens and a full-screen session view.
 - Dutch and English; light, dark and system theme.
@@ -26,6 +30,8 @@ New design in the style of Gym Tracker, and all items of the roadmap.
 - In yards mode the drills use round numbers (150–190 yd, 15–50 ft).
 
 ### Changed
+- "Driver random length" and "Irons random length" are replaced by the
+  shape drills. Old sessions stay in your history.
 - Cloud sync merges per shot (removed shots stay removed, latest edit wins).
 - The target of the next shot is saved, so a restart does not change it.
 - Text sizes follow Gym Tracker (12-22 px), with text scaling up to 130%.

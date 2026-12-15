@@ -2,6 +2,7 @@ import '../models/drill.dart';
 import '../models/drill_goals.dart';
 import '../models/practice_session.dart';
 import '../models/practice_shot.dart';
+import '../models/shot_shape.dart';
 
 class DrillStats {
   final String drillId;
@@ -437,6 +438,53 @@ class ClubCarry {
       for (final e in totals.entries)
         if (e.value.length >= minShots)
           e.key: (e.value.reduce((a, b) => a + b) / e.value.length).round(),
+    };
+  }
+}
+
+/// Hits and misses for one called shape.
+class ShapeResult {
+  ShapeResult();
+  int shots = 0, hits = 0;
+  final Map<ShapeMiss, int> misses = {};
+
+  double get rate => shots == 0 ? 0 : hits / shots;
+
+  /// The miss type seen most often, or null without typed misses.
+  ShapeMiss? get mostCommonMiss {
+    ShapeMiss? best;
+    for (final m in ShapeMiss.values) {
+      final n = misses[m] ?? 0;
+      if (n > 0 && (best == null || n > misses[best]!)) best = m;
+    }
+    return best;
+  }
+}
+
+/// Results per called shape for a shape drill, in ladder order.
+class ShapeStats {
+  const ShapeStats._();
+
+  static Map<ShotShape, ShapeResult> of(
+      Iterable<PracticeSession> all, String drillId) {
+    final raw = <ShotShape, ShapeResult>{};
+    for (final s in all) {
+      if (s.deleted || s.drill.id != drillId) continue;
+      for (final x in s.shots) {
+        final shape = x.shape;
+        if (shape == null || x.success == null) continue;
+        final r = raw.putIfAbsent(shape, ShapeResult.new);
+        r.shots++;
+        if (x.success!) {
+          r.hits++;
+        } else if (x.shapeMiss != null) {
+          r.misses[x.shapeMiss!] = (r.misses[x.shapeMiss!] ?? 0) + 1;
+        }
+      }
+    }
+    return {
+      for (final shape in ShotShape.values)
+        if (raw[shape] != null) shape: raw[shape]!,
     };
   }
 }

@@ -1,3 +1,5 @@
+import 'shot_shape.dart';
+
 enum Contact { clean, fat, thin, heel, other }
 
 class PracticeShot {
@@ -7,6 +9,10 @@ class PracticeShot {
   final double? measuredMeters;
   final bool? success;
   final Contact? contact;
+
+  /// Shape drills: the called curve, and why the shot missed.
+  final ShotShape? shape;
+  final ShapeMiss? shapeMiss;
 
   /// Set when the shot was changed after it was recorded. Used by the
   /// cloud merge: the later edit wins.
@@ -21,6 +27,8 @@ class PracticeShot {
     this.success,
     this.contact,
     this.editedAt,
+    this.shape,
+    this.shapeMiss,
   });
 
   bool get isMishit =>
@@ -48,6 +56,8 @@ class PracticeShot {
     Contact? contact,
     bool clearContact = false,
     DateTime? editedAt,
+    ShapeMiss? shapeMiss,
+    bool clearShapeMiss = false,
   }) =>
       PracticeShot(
         id: id,
@@ -58,6 +68,8 @@ class PracticeShot {
         success: success ?? this.success,
         contact: clearContact ? null : (contact ?? this.contact),
         editedAt: editedAt ?? this.editedAt,
+        shape: shape,
+        shapeMiss: clearShapeMiss ? null : (shapeMiss ?? this.shapeMiss),
       );
 
   Map<String, dynamic> toJson() => {
@@ -69,6 +81,8 @@ class PracticeShot {
         'success': success,
         'contact': contact?.name,
         if (editedAt != null) 'editedAt': editedAt!.toUtc().toIso8601String(),
+        if (shape != null) 'shape': shape!.name,
+        if (shapeMiss != null) 'shapeMiss': shapeMiss!.name,
       };
 
   factory PracticeShot.fromJson(Map<String, dynamic> j) => PracticeShot(
@@ -84,5 +98,11 @@ class PracticeShot {
         editedAt: j['editedAt'] == null
             ? null
             : DateTime.parse(j['editedAt'] as String),
+        shape: j['shape'] == null
+            ? null
+            : ShotShape.values.byName(j['shape'] as String),
+        shapeMiss: j['shapeMiss'] == null
+            ? null
+            : ShapeMiss.values.byName(j['shapeMiss'] as String),
       )..validate();
 }

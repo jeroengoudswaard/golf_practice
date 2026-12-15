@@ -6,6 +6,8 @@ import 'package:golf_practice/models/drill_catalog.dart';
 import 'package:golf_practice/models/drill_goals.dart';
 import 'package:golf_practice/models/practice_session.dart';
 import 'package:golf_practice/models/practice_shot.dart';
+import 'package:golf_practice/models/shot_shape.dart';
+import 'package:golf_practice/services/shot_logic.dart';
 import 'package:golf_practice/services/cloud.dart';
 import 'package:golf_practice/services/practice_service.dart';
 import 'package:golf_practice/services/storage_choice.dart';
@@ -312,5 +314,55 @@ void main() {
     await service.abort();
     await service.start(DrillCatalog.byId('wedge_ladder'));
     expect(service.club, 'SW');
+  });
+
+  test('shape drill: each shot stores the called shape and the miss type',
+      () async {
+    final service = make();
+    await service.load();
+    final drill = DrillCatalog.byId('driver_shape_ladder');
+    await service.start(drill);
+    expect(service.nextShape, ShotShape.maxFade);
+    await service.recordShot(hit: true, miss: ShapeMiss.tooMuch);
+    expect(service.nextShape, ShotShape.fade);
+    await service.recordShot(hit: false, miss: ShapeMiss.wrongWay);
+    final shots = service.active!.shots;
+    expect(shots[0].shape, ShotShape.maxFade);
+    expect(shots[0].success, isTrue);
+    expect(shots[0].shapeMiss, isNull); // a hit has no miss type
+    expect(shots[1].shape, ShotShape.fade);
+    expect(shots[1].success, isFalse);
+    expect(shots[1].shapeMiss, ShapeMiss.wrongWay);
+
+    // Editing to a hit clears the miss type; to a miss sets it.
+    await service.editShot(service.active!.id, shots[1].id, hit: true);
+    expect(service.active!.shots[1].shapeMiss, isNull);
+    await service.editShot(service.active!.id, shots[1].id,
+        hit: false, miss: ShapeMiss.tooLittle);
+    expect(service.active!.shots[1].success, isFalse);
+    expect(service.active!.shots[1].shapeMiss, ShapeMiss.tooLittle);
+  });
+
+  test('call the shape follows the planner for this session', () async {
+    final service = make();
+    await service.load();
+    final drill = DrillCatalog.byId('driver_shape_call');
+    await service.start(drill);
+    final id = service.active!.id;
+    for (var i = 0; i < 4; i++) {
+      expect(service.nextShape, ShapePlanner.next(drill, id, i));
+      await service.recordShot(hit: true);
+    }
+    expect(service.active!.shots.map((s) => s.shape),
+        [for (var i = 0; i < 4; i++) ShapePlanner.next(drill, id, i)]);
+  });
+
+  test('other drills have no shape', () async {
+    final service = make();
+    await service.load();
+    await service.start(DrillCatalog.byId('driver_corridor'));
+    expect(service.nextShape, isNull);
+    await service.recordShot(hit: true);
+    expect(service.active!.shots.single.shape, isNull);
   });
 }

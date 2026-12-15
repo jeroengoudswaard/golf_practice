@@ -6,13 +6,14 @@ import 'package:golf_practice/models/practice_shot.dart';
 import 'package:golf_practice/services/practice_stats.dart';
 void main(){
   final now=DateTime.utc(2026,12,15);
-  test('library has 3 valid drills for each of six areas',(){
-    expect(DrillCatalog.drills.length,18);
+  test('library: 3 valid drills per area, 4 for the driver (two shape drills)',(){
+    expect(DrillCatalog.drills.length,19);
     for(final area in PracticeArea.values){
-      expect(DrillCatalog.drills.where((d)=>d.area==area).length,3);
+      expect(DrillCatalog.drills.where((d)=>d.area==area).length,
+          area==PracticeArea.driver?4:3);
     }
     for(final d in DrillCatalog.drills){d.validate();}
-    expect(DrillCatalog.drills.map((d)=>d.id).toSet().length,18);
+    expect(DrillCatalog.drills.map((d)=>d.id).toSet().length,19);
   });
   test('chipping proximity is mean remaining distance, not carry error',(){
     final d=DrillCatalog.byId('chip_25m');

@@ -1,6 +1,7 @@
 import '../models/club.dart';
 import '../models/drill.dart';
 import '../models/practice_shot.dart';
+import '../models/shot_shape.dart';
 import '../services/practice_recommendations.dart';
 import '../services/practice_stats.dart';
 import '../services/sg_profile.dart';
@@ -151,6 +152,8 @@ class AppStrings {
   static const Map<String, (String, String)> _drillNamen = {
     'driver_corridor': ('Driver in de corridor', 'Driver corridor'),
     'driver_random': ('Driver op wisselende lengte', 'Driver random length'),
+    'driver_shape_call': ('Driver: roep de vorm', 'Driver: call the shape'),
+    'driver_shape_ladder': ('Driver vormladder', 'Driver shape ladder'),
     'driver_start_line': ('Driver op startlijn', 'Driver start line'),
     'woods_corridor': ('Hout in de corridor', 'Woods corridor'),
     'woods_carry': ('Hout carry-ladder', 'Woods carry ladder'),
@@ -158,6 +161,7 @@ class AppStrings {
     'irons_carry': ('IJzers carry-ladder', 'Irons carry ladder'),
     'irons_gate': ('IJzers door de poort', 'Irons through the gate'),
     'irons_random': ('IJzers op wisselende lengte', 'Irons random length'),
+    'irons_shape_call': ('IJzers: roep de vorm', 'Irons: call the shape'),
     'wedge_random': ('Wedges op wisselende lengte', 'Wedges random length'),
     'wedge_ladder': ('Wedge-ladder', 'Wedge ladder'),
     'wedge_three': ('Wedge naar vaste afstand', 'Wedge to a fixed distance'),
@@ -183,6 +187,12 @@ class AppStrings {
         'Pick a target on the range and imagine a fairway around it. Hit every ball on the same line.'),
     'driver_random': ('Elke slag een andere doelafstand, zoals op de baan. Denk een fairway rond elk doel.',
         'A different target distance every shot, like on the course. Imagine a fairway around each target.'),
+    'driver_shape_call': ('De app roept per bal fade of draw, zoals op de baan. Leg een stok neer als startlijn en denk een fairway rond je doel. Raak = de bal buigt de geroepen kant op en eindigt in de fairway.',
+        'The app calls fade or draw for every ball, like on the course. Lay down a stick as a start line and imagine a fairway around your target. Hit = the ball curves the way it was called and finishes in the fairway.'),
+    'driver_shape_ladder': ('Van je grootste fade naar je grootste draw: max fade, fade, recht, draw, max draw, vier keer. Zo leer je je hele bereik. Raak = de bal buigt zo veel als geroepen en eindigt in de fairway.',
+        'From your biggest fade to your biggest draw: max fade, fade, straight, draw, max draw, four times. This teaches your full range. Hit = the ball curves as much as called and finishes in the fairway.'),
+    'irons_shape_call': ('De app roept per bal fade of draw. Kies een vlag als doel. Raak = de bal buigt de geroepen kant op en eindigt bij het doel.',
+        'The app calls fade or draw for every ball. Pick a flag as your target. Hit = the ball curves the way it was called and finishes at the target.'),
     'driver_start_line': ('Leg een club of stok neer als startlijn. Raak = de bal start op die lijn.',
         'Lay down a club or stick as a start line. Hit = the ball starts on that line.'),
     'woods_corridor': ('Hout of hybride naar een wisselend doel, met een fairway eromheen.',
@@ -236,6 +246,13 @@ class AppStrings {
         MeasurementType.make => _t('Erin of mis', 'Made or missed'),
       };
 
+/// Target mode of a drill: for shape drills the shape mode.
+  String drillModus(Drill d) => !d.shape
+      ? doelModus(d.mode)
+      : (d.mode == TargetMode.ladder
+          ? _t('Vormladder', 'Shape ladder')
+          : _t('Wisselende vorm', 'Random shape'));
+
   String doelModus(TargetMode m) => switch (m) {
         TargetMode.random => _t('Wisselend doel', 'Random target'),
         TargetMode.ladder => 'Ladder',
@@ -244,6 +261,12 @@ class AppStrings {
 
   /// "30–110 m · 30 slagen".
   String drillMeta(Drill d) {
+    if (d.shape) {
+      final vormen = d.mode == TargetMode.ladder
+          ? 'Max fade → max draw'
+          : 'Fade / draw';
+      return '$vormen · ${slagen(d.maxShots)}';
+    }
     final g = doelOpGreen(d);
     final afstand = d.minDistance == d.maxDistance
         ? meters(d.minDistance, green: g)
@@ -257,6 +280,11 @@ class AppStrings {
 
   /// The scoring rule in one sentence.
   String regel(Drill d) {
+    if (d.shape) {
+      return _t(
+          'Raak als de bal buigt zoals geroepen en op je doel eindigt. Bij mis: tik wat er gebeurde.',
+          'Hit when the ball curves as called and finishes on target. On a miss: tap what happened.');
+    }
     final tol = meters(d.tolerance, green: uitslagOpGreen(d));
     return switch (d.measurement) {
       MeasurementType.carry => _t('Raak als de carry binnen $tol van het doel is.',
@@ -399,9 +427,43 @@ class AppStrings {
       return '${meters(m)} ($teken${afstandGetal(verschil.abs())})';
     }
     if (m != null) return meters(m, green: uitslagOpGreen(d));
+    if (s.shape != null && s.success != true && s.shapeMiss != null) {
+      return '$mis · ${vormMis(s.shapeMiss!)}';
+    }
     if (d.measurement == MeasurementType.make) return s.success == true ? erin : mis;
     return s.success == true ? raak : mis;
   }
+
+  // ── Shape drills ────────────────────────────────────────────────────
+  String vorm(ShotShape v) => switch (v) {
+        ShotShape.maxFade => 'Max fade',
+        ShotShape.fade => 'Fade',
+        ShotShape.straight => _t('Recht', 'Straight'),
+        ShotShape.draw => 'Draw',
+        ShotShape.maxDraw => 'Max draw',
+      };
+
+  /// One line under the called shape.
+  String vormHint(ShotShape v) => switch (v) {
+        ShotShape.maxFade || ShotShape.maxDraw => _t(
+            'Zo veel mogelijk bocht, eindig op je doel',
+            'As much curve as you can, finish on target'),
+        ShotShape.fade || ShotShape.draw => _t(
+            'Kleine bocht, eindig op je doel', 'A small curve, finish on target'),
+        ShotShape.straight => _t('Geen bocht', 'No curve'),
+      };
+
+  String vormMis(ShapeMiss m) => switch (m) {
+        ShapeMiss.wrongWay => _t('Verkeerde kant', 'Wrong way'),
+        ShapeMiss.tooLittle => _t('Te weinig bocht', 'Too little'),
+        ShapeMiss.tooMuch => _t('Te veel bocht', 'Too much'),
+      };
+
+  String get vormKop => _t('Volgende bal', 'Next ball');
+  String get wasMisVraag => _t('Mis? Wat gebeurde er:', 'Missed? What happened:');
+  String get perVormKop => _t('Per vorm', 'By shape');
+  String vaakstMis(ShapeMiss m) =>
+      _t('Meestal: ${vormMis(m).toLowerCase()}', 'Most often: ${vormMis(m).toLowerCase()}');
 
   // ── Summary / history ───────────────────────────────────────────────
   String get sessieKlaar => _t('Sessie klaar', 'Session done');
