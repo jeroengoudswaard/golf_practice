@@ -83,3 +83,33 @@ class GoalStore {
       ..addAll(next);
   }
 }
+
+/// Own distances for built-in drills with a fixed target (for example
+/// "Wedge to a fixed distance"). Drill id → meters.
+class DistanceStore {
+  const DistanceStore._();
+
+  static const String key = 'shot_wizard_distances_v1';
+
+  static Future<Map<String, double>> load() async {
+    try {
+      final raw = (await SharedPreferences.getInstance()).getString(key);
+      if (raw == null) return {};
+      final map = jsonDecode(raw) as Map;
+      return {
+        for (final e in map.entries)
+          if ((e.value as num).toDouble() > 0 &&
+              (e.value as num).toDouble() <= 500)
+            e.key as String: (e.value as num).toDouble(),
+      };
+    } catch (_) {
+      return {};
+    }
+  }
+
+  static Future<void> save(Map<String, double> distances) async {
+    final ok = await (await SharedPreferences.getInstance())
+        .setString(key, jsonEncode(distances));
+    if (!ok) throw StateError('Could not save distance');
+  }
+}

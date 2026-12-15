@@ -231,6 +231,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Klaar'));
     await tester.pumpAndSettle();
     expect(find.text('VOLGENDE OEFENING'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('RECENTE SESSIES'), 200);
     expect(find.text('RECENTE SESSIES'), findsOneWidget);
   });
 
@@ -267,17 +268,40 @@ void main() {
     await pump(tester);
     await tester.tap(find.text('Drills').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Putten'));
-    await tester.pumpAndSettle();
+    await kiesGebied(tester, 'Putten');
     expect(find.text('Wedge-ladder'), findsNothing);
     await tester.tap(find.text('Korte putts onder druk'));
     await tester.pumpAndSettle();
     expect(find.text('Tik Erin of Mis na elke putt.'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), '60');
+    await tester.enterText(find.byKey(const Key('mijn_doel')), '60');
+    await tester.pump();
+    await tester.ensureVisible(find.widgetWithText(OutlinedButton, 'Opslaan'));
     await tester.tap(find.widgetWithText(OutlinedButton, 'Opslaan'));
     await tester.pumpAndSettle();
     expect(DrillGoals.successGoal('putt_pressure'), 0.6);
     expect(find.text('Standaard'), findsOneWidget);
+  });
+
+  testWidgets('Drills: a fixed distance can be set and reset', (tester) async {
+    await pump(tester);
+    await tester.tap(find.text('Drills').last);
+    await tester.pumpAndSettle();
+    await kiesGebied(tester, 'Wedges');
+    await tester.tap(find.text('Wedge naar vaste afstand'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('De afstand stel je hieronder in'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('vaste_afstand')), '85');
+    await tester.pump();
+    final opslaan = find.widgetWithText(OutlinedButton, 'Opslaan').first;
+    await tester.ensureVisible(opslaan);
+    await tester.tap(opslaan);
+    await tester.pumpAndSettle();
+    expect(service.drillById('wedge_three')!.minDistance, 85);
+    expect(service.drillById('wedge_three')!.maxDistance, 85);
+    await tester.ensureVisible(find.text('Standaard').first);
+    await tester.tap(find.text('Standaard').first);
+    await tester.pumpAndSettle();
+    expect(service.drillById('wedge_three')!.minDistance, 70);
   });
 
   testWidgets('Drills: an own drill can be created', (tester) async {
@@ -341,4 +365,16 @@ void main() {
     expect(find.text('Cloud is op dit platform niet beschikbaar.'),
         findsOneWidget);
   });
+}
+
+/// The area chips scroll sideways: bring one into view, then tap it.
+Future<void> kiesGebied(WidgetTester tester, String naam) async {
+  final chip = find.widgetWithText(ChoiceChip, naam);
+  await tester.scrollUntilVisible(chip, 80,
+      scrollable: find.byWidgetPredicate((w) =>
+          w is Scrollable && w.axisDirection == AxisDirection.right));
+  await tester.ensureVisible(chip);
+  await tester.pumpAndSettle();
+  await tester.tap(chip);
+  await tester.pumpAndSettle();
 }

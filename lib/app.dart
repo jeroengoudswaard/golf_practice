@@ -43,8 +43,12 @@ class _ShotWizardAppState extends State<ShotWizardApp>
     _start();
   }
 
+  void _volgEenheden() => _service.yards = _config.yards;
+
   Future<void> _start() async {
     await _config.laad();
+    _volgEenheden();
+    _config.addListener(_volgEenheden);
     await _service.load();
     if (mounted) setState(() => _klaar = true);
   }
@@ -58,6 +62,7 @@ class _ShotWizardAppState extends State<ShotWizardApp>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _config.removeListener(_volgEenheden);
     _config.dispose();
     if (widget.service == null) _service.dispose();
     super.dispose();

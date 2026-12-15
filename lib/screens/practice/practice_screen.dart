@@ -6,11 +6,13 @@ import '../../services/consistency.dart';
 import '../../services/practice_recommendations.dart';
 import '../../services/practice_service.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/common/tab_app_bar.dart';
 import '../../widgets/common/buttons.dart';
 import '../../widgets/common/card_container.dart';
 import '../../widgets/common/dialogs.dart';
 import '../../widgets/drill_icon.dart';
 import '../history/history_screen.dart';
+import '../drills/drill_detail.dart';
 import '../history/session_card.dart';
 import 'session_view.dart';
 
@@ -79,7 +81,7 @@ class _StartScherm extends StatelessWidget {
     final s = config.strings;
     if (service.loadError != null) {
       return Scaffold(
-        appBar: AppBar(title: Text(s.tabOefenen)),
+        appBar: tabAppBar(s.tabOefenen),
         body: LegeStaat(
           donker: d,
           icoon: Icons.error_outline,
@@ -101,7 +103,7 @@ class _StartScherm extends StatelessWidget {
     final recent = service.finished.take(3).toList();
 
     return Scaffold(
-      appBar: AppBar(title: Text(s.tabOefenen)),
+      appBar: tabAppBar(s.tabOefenen),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
         children: [
@@ -261,7 +263,7 @@ class _VolgendeKaart extends StatelessWidget {
   }
 }
 
-/// A quiet row: tap = start.
+/// A quiet row: tap = the drill page.
 class _AanbevelingRij extends StatelessWidget {
   const _AanbevelingRij({
     required this.config,
@@ -291,10 +293,18 @@ class _AanbevelingRij extends StatelessWidget {
         s.reden(rec),
         style: TextStyle(color: AppKleuren.tekstZacht(d)),
       ),
-      trailing: Icon(Icons.play_arrow_rounded, color: AppKleuren.accent(d)),
-      onTap: service.busy
-          ? null
-          : () => startDrill(context, config, service, rec.drill),
+      // Rows open a page everywhere in the app; only buttons start things.
+      trailing: Icon(Icons.chevron_right, color: AppKleuren.tekstMos(d)),
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => DrillDetail(
+              config: config,
+              service: service,
+              drillId: rec.drill.id,
+              onGestart: () {}),
+        ),
+      ),
     );
   }
 }
