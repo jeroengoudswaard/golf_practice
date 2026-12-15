@@ -17,15 +17,21 @@ New design in the style of Gym Tracker, and all items of the roadmap.
 - Strokes gained from strokes_gained weighs the recommendation and shows on
   the Progress tab.
 - Release workflow (web and APK) and a CI workflow.
+- Buttons for the distance to the hole (0 · 0,5 · 1 · 1,5 · 2 · 3 · 4 · 5+ m,
+  or 0–16+ ft): one tap saves the shot.
+- Club strip and bag as in strokes_gained, with the average carry per club.
+- Units: meters, or yards and feet as in strokes_gained.
 
 ### Changed
 - Cloud sync merges per shot (removed shots stay removed, latest edit wins).
 - The target of the next shot is saved, so a restart does not change it.
 - Text sizes follow Gym Tracker (12-22 px), with text scaling up to 130%.
+- Carry input: Save is only active with a valid distance (no error text).
 
 ### Fixed
 - Older unfinished sessions are finished at start-up, so only one session runs.
 - Hit/Miss drills show the rule for the shot instead of a bare distance.
 - Signing out when switching back to local storage.
+- The undo message closes after 5 seconds.
 - The web app starts with local storage when Firebase cannot be reached
   (no longer a blank screen without a connection).
