@@ -102,6 +102,8 @@ class DrillChart extends StatelessWidget {
                   final d = start.add(Duration(hours: (v * 24).round()));
                   return SideTitleWidget(
                     meta: meta,
+                    // Keeps the first and last date inside the chart.
+                    fitInside: SideTitleFitInsideData.fromTitleMeta(meta),
                     child: Text(s.datumKort(d),
                         style:
                             TextStyle(color: inkt, fontSize: AppMaten.fsKlein)),
