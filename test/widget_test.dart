@@ -181,6 +181,22 @@ void main() {
     expect(service.active!.shots.length, 1);
   });
 
+  testWidgets('the undo message disappears by itself', (tester) async {
+    await pump(tester);
+    await doe(tester, service.start(DrillCatalog.byId('driver_corridor')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Raak'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.edit_outlined));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Verwijderen'));
+    await tester.pumpAndSettle();
+    expect(find.text('Slag verwijderd'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(find.text('Slag verwijderd'), findsNothing);
+  });
+
   testWidgets('finish shows the summary; Klaar returns to the start screen',
       (tester) async {
     await pump(tester);

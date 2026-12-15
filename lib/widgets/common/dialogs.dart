@@ -44,6 +44,9 @@ void toonMelding(BuildContext context, String tekst,
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(
       content: Text(tekst),
+      // With an action a SnackBar stays until dismissed; close it after 5 s.
+      persist: false,
+      duration: const Duration(seconds: 5),
       action: actie == null || onActie == null
           ? null
           : SnackBarAction(label: actie, onPressed: onActie),

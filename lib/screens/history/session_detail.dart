@@ -50,6 +50,9 @@ class SessionDetail extends StatelessWidget {
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
         content: Text(s.sessieVerwijderd),
+        // With an action a SnackBar stays until dismissed; close it after 5 s.
+        persist: false,
+        duration: const Duration(seconds: 5),
         action: SnackBarAction(
           label: s.ongedaanMaken,
           onPressed: () => service.restoreSession(sessie.id),
