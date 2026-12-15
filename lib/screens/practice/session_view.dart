@@ -5,6 +5,7 @@ import '../../l10n/app_strings.dart';
 import '../../models/club.dart';
 import '../../models/drill.dart';
 import '../../models/practice_session.dart';
+import '../../models/shot_shape.dart';
 import '../../services/practice_service.dart';
 import '../../services/practice_stats.dart';
 import '../../services/shot_logic.dart';
@@ -13,6 +14,7 @@ import '../../widgets/common/buttons.dart';
 import '../../widgets/common/card_container.dart';
 import '../../widgets/club_strip.dart';
 import '../../widgets/leave_buttons.dart';
+import '../../widgets/shape_miss_row.dart';
 import '../history/session_card.dart';
 import '../history/session_detail.dart';
 import 'shot_sheet.dart';
@@ -46,10 +48,11 @@ class _SessionViewState extends State<SessionView> {
     super.dispose();
   }
 
-  Future<void> _slag({bool hit = true, double? meters}) async {
+  Future<void> _slag({bool hit = true, double? meters, ShapeMiss? miss}) async {
     final s = widget.config.strings;
     final uitkomst = await service.recordShot(
       hit: hit,
+      miss: miss,
       measured: meters != null
             ? '$meters'
             : s.invoerNaarMeters(_afstand.text,
@@ -178,7 +181,10 @@ class _SessionViewState extends State<SessionView> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
               children: [
-                _DoelKaart(config: widget.config, sessie: sessie),
+                _DoelKaart(
+                    config: widget.config,
+                    sessie: sessie,
+                    vorm: service.nextShape),
                 const SizedBox(height: 12),
                 ClubStrip(
                   bag: GolfClubs.ordered({...service.bag, service.club}),
@@ -235,6 +241,7 @@ class _SessionViewState extends State<SessionView> {
           _OnderPaneel(
             config: widget.config,
             sessie: sessie,
+            vorm: service.nextShape,
             busy: service.busy,
             afstand: _afstand,
             afstandFocus: _afstandFocus,
@@ -251,10 +258,13 @@ class _SessionViewState extends State<SessionView> {
 /// The target, big. Measured drills also show the tolerance; Hit/Miss
 /// drills show the rule instead of a meaningless margin.
 class _DoelKaart extends StatelessWidget {
-  const _DoelKaart({required this.config, required this.sessie});
+  const _DoelKaart({required this.config, required this.sessie, this.vorm});
 
   final AppConfig config;
   final PracticeSession sessie;
+
+  /// The called shape in a shape drill, shown instead of a distance.
+  final ShotShape? vorm;
 
   @override
   Widget build(BuildContext context) {
@@ -262,7 +272,7 @@ class _DoelKaart extends StatelessWidget {
     final s = config.strings;
     final drill = sessie.drill;
     final doel = sessie.nextTarget ?? drill.minDistance;
-    final String onder = switch (drill.measurement) {
+    final String onder = vorm != null ? s.vormHint(vorm!) : switch (drill.measurement) {
       MeasurementType.carry => 'Carry ${s.marge(drill.tolerance)}',
       MeasurementType.proximity => s.binnen(drill.tolerance),
       _ => s.regel(drill),
@@ -273,7 +283,7 @@ class _DoelKaart extends StatelessWidget {
       child: Column(
         children: [
           Text(
-            s.doel.toUpperCase(),
+            (vorm != null ? s.vormKop : s.doel).toUpperCase(),
             style: TextStyle(
               color: AppKleuren.tekstMos(d),
               fontSize: AppMaten.fsKlein,
@@ -282,7 +292,11 @@ class _DoelKaart extends StatelessWidget {
             ),
           ),
           Text(
-            sessie.limitReached ? '✓' : s.meters(doel, green: AppStrings.doelOpGreen(sessie.drill)),
+            sessie.limitReached
+                ? '✓'
+                : vorm != null
+                    ? s.vorm(vorm!).toUpperCase()
+                    : s.meters(doel, green: AppStrings.doelOpGreen(sessie.drill)),
             key: const Key('doel'),
             style: TextStyle(
               color: AppKleuren.accent(d),
@@ -349,8 +363,11 @@ class SlagenLijst extends StatelessWidget {
               subtitle: Text(
                 [
                   '#${sessie.shots.length - i}',
-                  '${s.doel} ${s.meters(slagen[i].targetMeters,
-                      green: AppStrings.doelOpGreen(sessie.drill))}',
+                  if (slagen[i].shape != null)
+                    s.vorm(slagen[i].shape!)
+                  else
+                    '${s.doel} ${s.meters(slagen[i].targetMeters,
+                        green: AppStrings.doelOpGreen(sessie.drill))}',
                   s.club(slagen[i].clubId),
                   if (slagen[i].contact != null) s.contact(slagen[i].contact!),
                 ].join(' · '),
@@ -380,6 +397,7 @@ class _OnderPaneel extends StatelessWidget {
   const _OnderPaneel({
     required this.config,
     required this.sessie,
+    this.vorm,
     required this.busy,
     required this.afstand,
     required this.afstandFocus,
@@ -390,11 +408,13 @@ class _OnderPaneel extends StatelessWidget {
 
   final AppConfig config;
   final PracticeSession sessie;
+  final ShotShape? vorm;
   final bool busy;
   final TextEditingController afstand;
   final FocusNode afstandFocus;
   final String? fout;
-  final Future<void> Function({bool hit, double? meters}) onSlag;
+  final Future<void> Function({bool hit, double? meters, ShapeMiss? miss})
+      onSlag;
   final VoidCallback onAfronden;
 
   @override
@@ -411,6 +431,65 @@ class _OnderPaneel extends StatelessWidget {
         tekst: s.afronden,
         icoon: Icons.flag,
         onPressed: busy ? null : onAfronden,
+      );
+    } else if (vorm != null) {
+      // One tap per ball: Hit, or what went wrong (a plain Miss for straight).
+      hoofd = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (vorm!.curves) ...[
+            Padding(
+              padding: const EdgeInsets.only(left: 4, bottom: 4),
+              child: Text(
+                s.wasMisVraag,
+                style: TextStyle(
+                  color: AppKleuren.tekstZacht(d),
+                  fontSize: AppMaten.fsKlein,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            ShapeMissRow(
+              donker: d,
+              strings: s,
+              onKies: busy ? null : (m) => onSlag(hit: false, miss: m),
+            ),
+            const SizedBox(height: 10),
+            PrimaryButton(
+              key: const Key('vorm_raak'),
+              donker: d,
+              breed: true,
+              tekst: s.raak,
+              icoon: Icons.check,
+              onPressed: busy ? null : () => onSlag(hit: true),
+            ),
+          ] else
+            Row(
+              children: [
+                Expanded(
+                  child: SecondaryButton(
+                    donker: d,
+                    breed: true,
+                    tekst: s.mis,
+                    icoon: Icons.close,
+                    onPressed: busy ? null : () => onSlag(hit: false),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: PrimaryButton(
+                    key: const Key('vorm_raak'),
+                    donker: d,
+                    breed: true,
+                    tekst: s.raak,
+                    icoon: Icons.check,
+                    onPressed: busy ? null : () => onSlag(hit: true),
+                  ),
+                ),
+              ],
+            ),
+        ],
       );
     } else if (LeaveButtons.appliesTo(drill)) {
       hoofd = Column(

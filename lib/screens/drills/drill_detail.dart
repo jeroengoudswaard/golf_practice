@@ -197,7 +197,7 @@ class _DrillDetailState extends State<DrillDetail> {
               ),
               const SizedBox(height: 4),
               Text(
-                '${s.drillMeta(drill)} · ${s.doelModus(drill.mode)}',
+                '${s.drillMeta(drill)} · ${s.drillModus(drill)}',
                 style: TextStyle(color: AppKleuren.tekstZacht(d)),
               ),
               const SizedBox(height: 16),

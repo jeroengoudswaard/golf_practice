@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import '../models/drill.dart';
+import '../models/shot_shape.dart';
 
 /// Chooses the target for a shot. Pure, so it can be tested.
 class TargetPlanner {
@@ -70,4 +71,51 @@ class LeaveButtons {
   /// 5+ button is always outside the goal. Other drills keep the text field.
   static bool appliesTo(Drill drill) =>
       drill.measurement == MeasurementType.proximity && drill.tolerance < plus;
+}
+
+/// Chooses the called curve for a shot in a shape drill. Pure and stable:
+/// the same session and shot number always give the same shape, so a
+/// restart does not change the call halfway through a shot.
+class ShapePlanner {
+  const ShapePlanner._();
+
+  static const ladder = <ShotShape>[
+    ShotShape.maxFade,
+    ShotShape.fade,
+    ShotShape.straight,
+    ShotShape.draw,
+    ShotShape.maxDraw,
+  ];
+
+  /// At most this many of the same call in a row, so both shapes get practice.
+  static const maxRun = 3;
+
+  static ShotShape? next(Drill drill, String sessionId, int shotIndex) {
+    if (!drill.shape) return null;
+    if (drill.mode == TargetMode.ladder) return ladder[shotIndex % ladder.length];
+    var run = 0;
+    ShotShape? previous;
+    ShotShape? current;
+    for (var i = 0; i <= shotIndex; i++) {
+      current = _coin(sessionId, i) ? ShotShape.fade : ShotShape.draw;
+      if (current == previous && run >= maxRun) {
+        current = current == ShotShape.fade ? ShotShape.draw : ShotShape.fade;
+      }
+      run = current == previous ? run + 1 : 1;
+      previous = current;
+    }
+    return current;
+  }
+
+  /// FNV-1a over the session id and shot number: stable on every platform,
+  /// unlike String.hashCode.
+  static bool _coin(String sessionId, int index) {
+    var h = 0x811c9dc5;
+    for (final c in '$sessionId#$index'.codeUnits) {
+      h ^= c;
+      h = (h * 0x01000193) & 0xffffffff;
+    }
+    h ^= h >> 13;
+    return (h & 1) == 0;
+  }
 }

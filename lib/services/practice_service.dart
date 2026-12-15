@@ -10,8 +10,9 @@ import '../models/club.dart';
 import '../models/drill.dart';
 import '../models/drill_catalog.dart';
 import '../models/practice_session.dart';
-import 'units.dart';
 import '../models/practice_shot.dart';
+import '../models/shot_shape.dart';
+import 'units.dart';
 import '../storage/practice_repository.dart';
 import 'club_bag.dart';
 import 'cloud.dart';
@@ -219,6 +220,14 @@ class PracticeService extends ChangeNotifier {
 
   // ── Practice ─────────────────────────────────────────────────────────
 
+  /// The called shape for the next shot of the running shape drill.
+  ShotShape? get nextShape {
+    final s = active;
+    if (s == null) return null;
+    return ShapePlanner.next(
+        s.drill, s.id, s.shots.isEmpty ? 0 : s.shots.last.index + 1);
+  }
+
   Future<void> start(Drill drill) => _run(() async {
         if (active != null) throw StateError('Finish the current session first');
         final now = _clock();
@@ -236,7 +245,10 @@ class PracticeService extends ChangeNotifier {
 
   /// [measured] is the text as typed for distance drills; [hit] is used by
   /// Hit/Miss drills.
-  Future<ShotOutcome> recordShot({bool hit = true, String? measured}) async {
+  ///
+  /// Shape drills store the called shape, and [miss] when the shot missed.
+  Future<ShotOutcome> recordShot(
+      {bool hit = true, String? measured, ShapeMiss? miss}) async {
     final session = active;
     if (session == null) return ShotOutcome.noSession;
     if (session.limitReached) return ShotOutcome.limitReached;
@@ -248,15 +260,19 @@ class PracticeService extends ChangeNotifier {
     }
     final target = session.nextTarget ??
         TargetPlanner.next(drill, session.shots.length, _random);
+    final index = session.shots.isEmpty ? 0 : session.shots.last.index + 1;
+    final shape = ShapePlanner.next(drill, session.id, index);
     final shot = PracticeShot(
       id: _uuid.v4(),
-      index: session.shots.isEmpty ? 0 : session.shots.last.index + 1,
+      index: index,
       clubId: club,
       targetMeters: target,
       measuredMeters: meters,
       success: ShotScoring.success(drill,
           target: target, measured: meters, hit: hit),
       contact: contact,
+      shape: shape,
+      shapeMiss: shape != null && !hit ? miss : null,
     );
     try {
       await _run(() async {
@@ -283,6 +299,7 @@ class PracticeService extends ChangeNotifier {
     Contact? contact,
     bool clearContact = false,
     String? clubId,
+    ShapeMiss? miss,
   }) async {
     final session = _find(sessionId);
     if (session == null) return ShotOutcome.noSession;
@@ -308,6 +325,8 @@ class PracticeService extends ChangeNotifier {
                     clubId: clubId,
                     contact: contact,
                     clearContact: clearContact,
+                    shapeMiss: tap ? null : miss,
+                    clearShapeMiss: tap || (hit == false && miss == null),
                     success: ShotScoring.success(s.drill,
                         target: x.targetMeters, measured: value, hit: tap),
                     editedAt: now,

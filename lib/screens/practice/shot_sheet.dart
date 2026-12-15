@@ -6,6 +6,7 @@ import '../../models/club.dart';
 import '../../models/drill.dart';
 import '../../models/practice_session.dart';
 import '../../models/practice_shot.dart';
+import '../../models/shot_shape.dart';
 import '../../services/practice_service.dart';
 import '../../services/practice_stats.dart';
 import '../../services/shot_logic.dart';
@@ -15,6 +16,7 @@ import '../../widgets/common/dialogs.dart';
 import '../../widgets/common/tikbaar.dart';
 import '../../widgets/club_strip.dart';
 import '../../widgets/leave_buttons.dart';
+import '../../widgets/shape_miss_row.dart';
 
 /// Edit or delete one shot (also in a finished session). Deleting offers
 /// undo in a SnackBar.
@@ -86,6 +88,7 @@ class _SlagSheetState extends State<_SlagSheet> {
   );
   late bool _raak = widget.slag.success ?? true;
   late Contact? _contact = widget.slag.contact;
+  late ShapeMiss? _vormMis = widget.slag.shapeMiss;
   late String _club = widget.slag.clubId;
   String? _fout;
 
@@ -111,6 +114,7 @@ class _SlagSheetState extends State<_SlagSheet> {
               ? _afstand.text
               : widget.config.strings.invoerNaarMeters(_afstand.text),
       hit: drill.isMeasured ? null : _raak,
+      miss: _raak ? null : _vormMis,
       contact: _contact,
       clearContact: _contact == null,
       clubId: _club,
@@ -155,8 +159,10 @@ class _SlagSheetState extends State<_SlagSheet> {
               ),
             ),
             Text(
-              '${s.doel}: ${s.meters(widget.slag.targetMeters,
-                  green: AppStrings.doelOpGreen(drill))}',
+              widget.slag.shape != null
+                  ? s.vorm(widget.slag.shape!)
+                  : '${s.doel}: ${s.meters(widget.slag.targetMeters,
+                      green: AppStrings.doelOpGreen(drill))}',
               style: TextStyle(color: AppKleuren.tekstZacht(d)),
             ),
             const SizedBox(height: 16),
@@ -208,6 +214,16 @@ class _SlagSheetState extends State<_SlagSheet> {
                 selected: {_raak},
                 onSelectionChanged: (v) => setState(() => _raak = v.first),
               ),
+              if (!_raak && (widget.slag.shape?.curves ?? false)) ...[
+                const SizedBox(height: 10),
+                ShapeMissRow(
+                  donker: d,
+                  strings: s,
+                  gekozen: _vormMis,
+                  onKies: (m) => setState(
+                      () => _vormMis = _vormMis == m ? null : m),
+                ),
+              ],
               if (_fout != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),

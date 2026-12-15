@@ -16,6 +16,10 @@ class Drill {
   final double minDistance, maxDistance, tolerance;
   final int maxShots;
 
+  /// Shape drill: each shot has a called curve (fade/draw) instead of a
+  /// distance. Scored Hit/Miss, with the type of miss.
+  final bool shape;
+
   const Drill({
     required this.id,
     this.name,
@@ -26,6 +30,7 @@ class Drill {
     required this.maxDistance,
     required this.tolerance,
     required this.maxShots,
+    this.shape = false,
   });
 
   bool get isCustom => id.startsWith(customPrefix);
@@ -71,6 +76,7 @@ class Drill {
         maxDistance: maxDistance ?? this.maxDistance,
         tolerance: tolerance ?? this.tolerance,
         maxShots: maxShots ?? this.maxShots,
+        shape: shape,
       );
 
   Map<String, dynamic> toJson() => {
@@ -83,6 +89,7 @@ class Drill {
         'maxDistance': maxDistance,
         'tolerance': tolerance,
         'maxShots': maxShots,
+        if (shape) 'shape': true,
       };
 
   factory Drill.fromJson(Map<String, dynamic> j) => Drill(
@@ -95,5 +102,6 @@ class Drill {
         maxDistance: (j['maxDistance'] as num).toDouble(),
         tolerance: (j['tolerance'] as num).toDouble(),
         maxShots: j['maxShots'] as int,
+        shape: j['shape'] as bool? ?? false,
       )..validate();
 }

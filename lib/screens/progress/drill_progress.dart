@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../app_config.dart';
 import '../../l10n/app_strings.dart';
 import '../../models/drill_goals.dart';
+import '../../models/shot_shape.dart';
 import '../../services/practice_service.dart';
 import '../../services/practice_stats.dart';
 import '../../theme/app_theme.dart';
@@ -46,6 +47,9 @@ class DrillProgress extends StatelessWidget {
         final p = PracticeStats.progress(drill, stats);
         final trend = PracticeStats.trendFor(alle, drillId);
         final punten = PracticeStats.sessionPoints(alle, drillId);
+        final vormen = drill.shape
+            ? ShapeStats.of(sessies, drillId)
+            : const <ShotShape, ShapeResult>{};
 
         return Scaffold(
           appBar: AppBar(title: Text(s.tabProgress)),
@@ -110,6 +114,42 @@ class DrillProgress extends StatelessWidget {
                   s: s,
                 ),
               ),
+              if (vormen.isNotEmpty) ...[
+                SectieKop(donker: d, tekst: s.perVormKop),
+                CardContainer(
+                  key: const Key('per_vorm'),
+                  donker: d,
+                  padding: EdgeInsets.zero,
+                  child: Column(
+                    children: [
+                      for (final e in vormen.entries) ...[
+                        if (e.key != vormen.keys.first)
+                          Divider(height: 1, color: AppKleuren.kaartRand(d)),
+                        ListTile(
+                          dense: true,
+                          title: Text(s.vorm(e.key),
+                              style: TextStyle(
+                                  color: AppKleuren.tekst(d),
+                                  fontSize: AppMaten.fsGroot,
+                                  fontWeight: FontWeight.w600)),
+                          subtitle: e.value.mostCommonMiss == null
+                              ? null
+                              : Text(s.vaakstMis(e.value.mostCommonMiss!),
+                                  style: TextStyle(
+                                      color: AppKleuren.tekstMos(d))),
+                          trailing: Text(
+                              s.raakVan(e.value.hits, e.value.shots),
+                              style: TextStyle(
+                                  color: AppKleuren.tekstZacht(d),
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures()
+                                  ])),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: 16),
               PrimaryButton(
                 donker: d,
