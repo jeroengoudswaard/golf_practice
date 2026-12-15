@@ -9,3 +9,6 @@ service cloud.firestore {
   }
 }
 // MERGE with existing rules. Do not replace existing rules for strokes_gained.
+// Shot Wizard also READS users/{uid}/rondes (strokes_gained rounds) for the
+// "On the course" card. The existing strokes_gained rule for that path
+// already allows the signed-in owner to read it; no change is needed there.

@@ -1,0 +1,108 @@
+# Builds the web app and Android APK and publishes both to the website
+# (https://jeroengoudswaard.github.io/shot-wizard/). Same setup as the
+# strokes_gained release workflow.
+#
+# Run it by pushing a version tag (git tag v1.0.0 && git push origin v1.0.0)
+# or from the Actions tab ("Run workflow").
+#
+# Required secret:
+#   SITE_REPO_TOKEN   fine-grained token with Contents: read & write on
+#                     jeroengoudswaard/jeroengoudswaard.github.io
+#                     (the same token as in the strokes_gained repo works)
+# Set the repository variable BUILD_APK=true to also build the APK.
+# Optional secrets (without them only the web app is published, because a
+# debug-signed APK can't be updated in place by a later release):
+#   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
+#   ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+name: Release app
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+env:
+  SITE_REPO: jeroengoudswaard/jeroengoudswaard.github.io
+  RELEASE_TAG: shot-wizard
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+      # Infos (bv. de nieuwe deprecation van material.dart in recente Flutter)
+      # breken de release niet; warnings en errors wel.
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test
+
+      - name: Build web app
+        run: |
+          flutter build web --release --base-href /shot-wizard/app/
+          (cd build/web && zip -qr "$GITHUB_WORKSPACE/$RELEASE_TAG-web.zip" .)
+
+      - name: Set up Android signing
+        id: signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          BUILD_APK: ${{ vars.BUILD_APK }}
+        run: |
+          # De APK wordt alleen gebouwd als de repo-variabele BUILD_APK = true
+          # (Settings > Secrets and variables > Actions > Variables).
+          if [ -z "$KEYSTORE_BASE64" ] || [ "$BUILD_APK" != "true" ]; then
+            echo "::warning::APK overgeslagen (geen keystore of BUILD_APK != true); alleen de web-app wordt gepubliceerd."
+            echo "apk=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > android/app/upload-keystore.jks
+          {
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyPassword=$KEY_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "storeFile=upload-keystore.jks"
+          } > android/key.properties
+          echo "apk=true" >> "$GITHUB_OUTPUT"
+
+      - name: Build APK
+        if: steps.signing.outputs.apk == 'true'
+        # Een mislukte APK mag het publiceren van de web-app niet blokkeren.
+        continue-on-error: true
+        run: |
+          # Drop a local org.gradle.java.home pin (if any) so Gradle uses the
+          # runner's Java from setup-java.
+          sed -i '/^org\.gradle\.java\.home=/d' android/gradle.properties
+          flutter build apk --release
+          cp build/app/outputs/flutter-apk/app-release.apk "$RELEASE_TAG.apk"
+
+      - name: Publish to website
+        env:
+          GH_TOKEN: ${{ secrets.SITE_REPO_TOKEN }}
+        run: |
+          version=$(grep '^version:' pubspec.yaml | awk '{print $2}')
+          files="$RELEASE_TAG-web.zip"
+          [ -f "$RELEASE_TAG.apk" ] && files="$files $RELEASE_TAG.apk"
+          notes="Shot Wizard $version (built from ${GITHUB_SHA::7})."
+
+          if ! gh release view "$RELEASE_TAG" --repo "$SITE_REPO" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" --repo "$SITE_REPO" \
+              --title "Shot Wizard" --notes "$notes" --latest=false
+          fi
+          gh release upload "$RELEASE_TAG" $files --repo "$SITE_REPO" --clobber
+          gh release edit "$RELEASE_TAG" --repo "$SITE_REPO" --notes "$notes"
+
+          # Redeploy the site so it picks up the new web build.
+          gh api "repos/$SITE_REPO/dispatches" -f event_type=app-released
