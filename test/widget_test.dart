@@ -74,26 +74,82 @@ void main() {
   testWidgets('session: full screen, invalid distance refused, shot saved',
       (tester) async {
     await pump(tester);
-    await doe(tester, service.start(DrillCatalog.byId('chip_25m')));
+    await doe(tester, service.start(DrillCatalog.byId('woods_carry')));
     await tester.pumpAndSettle();
 
     // Full screen: no tab bar while practising.
     expect(find.byType(NavigationBar), findsNothing);
-    expect(find.text('25 m'), findsOneWidget);
-    expect(find.text('Slag 1 van 20'), findsOneWidget);
+    expect(find.text('165 m'), findsOneWidget);
+    expect(find.text('Slag 1 van 15'), findsOneWidget);
 
+    // Save stays disabled until the distance is valid; no error text.
+    final opslaan = find.widgetWithText(FilledButton, 'Opslaan');
+    expect(tester.widget<FilledButton>(opslaan).onPressed, isNull);
     await tester.enterText(find.byKey(const Key('afstand')), 'abc');
-    await tester.tap(find.widgetWithText(FilledButton, 'Opslaan'));
-    await tester.pumpAndSettle();
-    expect(find.text('Vul een afstand in tussen 0 en 500 m'), findsOneWidget);
+    await tester.pump();
+    expect(tester.widget<FilledButton>(opslaan).onPressed, isNull);
+    expect(find.textContaining('tussen 0 en 500'), findsNothing);
     expect(service.active!.shots, isEmpty);
 
     await tester.enterText(find.byKey(const Key('afstand')), '2,5');
+    await tester.pump();
+    expect(tester.widget<FilledButton>(opslaan).onPressed, isNotNull);
     await tester.tap(find.widgetWithText(FilledButton, 'Opslaan'));
     await tester.pumpAndSettle();
     expect(service.active!.shots.single.measuredMeters, 2.5);
-    expect(find.text('Slag 2 van 20'), findsOneWidget);
-    expect(find.text('2,5 m'), findsWidgets);
+    expect(find.text('Slag 2 van 15'), findsOneWidget);
+    expect(find.textContaining('2,5 m'), findsWidgets);
+  });
+
+  testWidgets('distance to the hole: one tap on a button saves the shot',
+      (tester) async {
+    await pump(tester);
+    await doe(tester, service.start(DrillCatalog.byId('putt_random')));
+    await tester.pumpAndSettle();
+
+    // Buttons instead of a text field.
+    expect(find.byKey(const Key('afstand')), findsNothing);
+    for (final t in ['0', '0,5', '1', '1,5', '2', '3', '4', '5+']) {
+      expect(find.text(t), findsWidgets, reason: t);
+    }
+
+    await tester.tap(find.byKey(const Key('rest_1.5')));
+    await tester.pumpAndSettle();
+    expect(service.active!.shots.single.measuredMeters, 1.5);
+    expect(service.active!.shots.single.success, isFalse); // goal: within 1 m
+
+    await tester.tap(find.byKey(const Key('rest_5.0')));
+    await tester.pumpAndSettle();
+    expect(service.active!.shots.last.measuredMeters, 5);
+    expect(find.text('Slag 3 van 20'), findsOneWidget);
+
+    // Editing a shot uses the same buttons.
+    await tester.tap(find.text('1,5 m').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('rest_0.5')).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Opslaan').last);
+    await tester.pumpAndSettle();
+    expect(service.active!.shots.first.measuredMeters, 0.5);
+    expect(service.active!.shots.first.success, isTrue);
+  });
+
+  testWidgets('club strip as in strokes_gained: five clubs, more shows all',
+      (tester) async {
+    await pump(tester);
+    await doe(tester, service.start(DrillCatalog.byId('irons_carry')));
+    await tester.pumpAndSettle();
+    final start = service.club;
+    expect(find.byKey(Key('club_$start')), findsOneWidget);
+    expect(find.byKey(const Key('club_D')), findsNothing); // outside the window
+    await tester.ensureVisible(find.byKey(const Key('club_meer')));
+    await tester.tap(find.byKey(const Key('club_meer')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('club_D')));
+    await tester.tap(find.byKey(const Key('club_D')));
+    await tester.pumpAndSettle();
+    expect(service.club, 'D');
+    expect(find.byKey(const Key('club_meer')), findsOneWidget);
   });
 
   testWidgets('Hit/Miss drill shows no tolerance but the rule', (tester) async {
@@ -235,10 +291,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Mijn tas'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilterChip, 'Driver'));
+    expect(find.text('1 van max. 14 clubs geselecteerd'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('tas_D')));
     await tester.pumpAndSettle();
     expect(find.text('Houd minstens één club in je tas'), findsOneWidget);
-    await tester.tap(find.widgetWithText(FilterChip, '5-hout'));
+    await tester.tap(find.text('5W · 5-hout'));
     await tester.pumpAndSettle();
     expect(service.bag, ['D', '5W']);
   });

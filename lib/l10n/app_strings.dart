@@ -274,6 +274,8 @@ class AppStrings {
   String marge(double tol) => '± ${meters(tol)}';
   String binnen(double tol) => _t('binnen ${meters(tol)} van de hole', 'within ${meters(tol)} of the hole');
   String get clubLabel => 'Club';
+  String get meerClubs => _t('meer…', 'more…');
+  String tasTeller(int n) => _t('$n van max. 14 clubs geselecteerd', '$n of max. 14 clubs selected');
   String get contactLabel => _t('Contact (optioneel)', 'Contact (optional)');
   String get carryVraag => _t('Hoe ver vloog hij? (m)', 'How far did it carry? (m)');
   String get restVraag => _t('Hoe ver van de hole? (m)', 'How far from the hole? (m)');

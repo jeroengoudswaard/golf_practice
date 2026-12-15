@@ -29,8 +29,12 @@ class ShotScoring {
 
   static const double maxMeters = 500;
 
-  static bool success(Drill drill,
-      {required double target, double? measured, bool hit = true}) {
+  static bool success(
+    Drill drill, {
+    required double target,
+    double? measured,
+    bool hit = true,
+  }) {
     switch (drill.measurement) {
       case MeasurementType.carry:
         return measured != null && (measured - target).abs() <= drill.tolerance;
@@ -51,4 +55,16 @@ class ShotScoring {
     }
     return value;
   }
+}
+
+/// Buttons for the distance left to the hole, like the putt distance in
+/// strokes_gained: one tap saves the shot. "5+" is stored as 5 m.
+class LeaveButtons {
+  static const values = <double>[0, 0.5, 1, 1.5, 2, 3, 4, 5];
+  static const plus = 5.0;
+
+  /// Only for proximity drills whose goal fits inside the buttons, so the
+  /// 5+ button is always outside the goal. Other drills keep the text field.
+  static bool appliesTo(Drill drill) =>
+      drill.measurement == MeasurementType.proximity && drill.tolerance < plus;
 }

@@ -34,13 +34,20 @@ class PracticeScreen extends StatelessWidget {
       return SessionView(config: config, service: service);
     }
     return _StartScherm(
-        config: config, service: service, onAlleDrills: onAlleDrills);
+      config: config,
+      service: service,
+      onAlleDrills: onAlleDrills,
+    );
   }
 }
 
 /// Starts [drill] and reports a failure. Shared by every Start button.
-Future<bool> startDrill(BuildContext context, AppConfig config,
-    PracticeService service, Drill drill) async {
+Future<bool> startDrill(
+  BuildContext context,
+  AppConfig config,
+  PracticeService service,
+  Drill drill,
+) async {
   final s = config.strings;
   if (service.active != null) {
     toonMelding(context, s.eersteSessieKlaar);
@@ -85,7 +92,10 @@ class _StartScherm extends StatelessWidget {
     final anderen = recs.skip(1).take(3).toList();
     final now = DateTime.now();
     final weekRegel = s.weekRegel(
-      Consistency.sessionsSince(service.allSessions, Consistency.weekStart(now)),
+      Consistency.sessionsSince(
+        service.allSessions,
+        Consistency.weekStart(now),
+      ),
       Consistency.weekStreak(service.allSessions, now),
     );
     final recent = service.finished.take(3).toList();
@@ -98,8 +108,10 @@ class _StartScherm extends StatelessWidget {
           if (weekRegel != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
-              child: Text(weekRegel,
-                  style: TextStyle(color: AppKleuren.tekstZacht(d))),
+              child: Text(
+                weekRegel,
+                style: TextStyle(color: AppKleuren.tekstZacht(d)),
+              ),
             ),
           _VolgendeKaart(config: config, service: service, rec: volgend),
           if (anderen.isNotEmpty) ...[
@@ -110,9 +122,13 @@ class _StartScherm extends StatelessWidget {
               child: Column(
                 children: [
                   for (var i = 0; i < anderen.length; i++) ...[
-                    if (i > 0) Divider(height: 1, color: AppKleuren.kaartRand(d)),
+                    if (i > 0)
+                      Divider(height: 1, color: AppKleuren.kaartRand(d)),
                     _AanbevelingRij(
-                        config: config, service: service, rec: anderen[i]),
+                      config: config,
+                      service: service,
+                      rec: anderen[i],
+                    ),
                   ],
                 ],
               ),
@@ -135,8 +151,9 @@ class _StartScherm extends StatelessWidget {
                 onPressed: () => Navigator.push(
                   context,
                   MaterialPageRoute<void>(
-                      builder: (_) =>
-                          HistoryScreen(config: config, service: service)),
+                    builder: (_) =>
+                        HistoryScreen(config: config, service: service),
+                  ),
                 ),
                 child: Text(s.alleSessies),
               ),
@@ -169,8 +186,8 @@ class _VolgendeKaart extends StatelessWidget {
     final d = config.isDonker;
     final s = config.strings;
     final drill = rec.drill;
-    final opvallend = rec.kind == RecommendationKind.belowGoal ||
-        rec.sgPerRound != null;
+    final opvallend =
+        rec.kind == RecommendationKind.belowGoal || rec.sgPerRound != null;
     return CardContainer(
       donker: d,
       child: Column(
@@ -221,9 +238,13 @@ class _VolgendeKaart extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 6),
-          Text(s.bewijs(rec),
-              style: TextStyle(
-                  color: AppKleuren.tekstZacht(d), fontSize: AppMaten.fsBasis)),
+          Text(
+            s.bewijs(rec),
+            style: TextStyle(
+              color: AppKleuren.tekstZacht(d),
+              fontSize: AppMaten.fsBasis,
+            ),
+          ),
           const SizedBox(height: 16),
           PrimaryButton(
             donker: d,
@@ -259,11 +280,17 @@ class _AanbevelingRij extends StatelessWidget {
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
       leading: DrillIcoon(area: rec.drill.area, donker: d),
-      title: Text(s.drillNaam(rec.drill),
-          style: TextStyle(
-              color: AppKleuren.tekst(d), fontWeight: FontWeight.w700)),
-      subtitle: Text(s.reden(rec),
-          style: TextStyle(color: AppKleuren.tekstZacht(d))),
+      title: Text(
+        s.drillNaam(rec.drill),
+        style: TextStyle(
+          color: AppKleuren.tekst(d),
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+      subtitle: Text(
+        s.reden(rec),
+        style: TextStyle(color: AppKleuren.tekstZacht(d)),
+      ),
       trailing: Icon(Icons.play_arrow_rounded, color: AppKleuren.accent(d)),
       onTap: service.busy
           ? null

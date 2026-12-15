@@ -4,7 +4,7 @@ import '../../app_config.dart';
 import '../../models/club.dart';
 import '../../services/practice_service.dart';
 import '../../theme/app_theme.dart';
-import '../../widgets/common/card_container.dart';
+import '../../widgets/common/tikbaar.dart';
 
 /// My bag: tap a club to add or remove it. Saved straight away (no Save
 /// button), in the same format as strokes_gained.
@@ -48,33 +48,78 @@ class _BagScreenState extends State<BagScreen> {
         return Scaffold(
           appBar: AppBar(title: Text(s.mijnTas)),
           body: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
             children: [
-              Text(s.tasUitleg(bag.length),
-                  style: TextStyle(color: AppKleuren.tekstZacht(d))),
+              Text(
+                s.tasTeller(bag.length),
+                style: TextStyle(
+                  color: bag.length > 14
+                      ? AppKleuren.gevaar(d)
+                      : AppKleuren.tekstMos(d),
+                  fontSize: AppMaten.fsKlein,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                s.tasUitleg(bag.length),
+                style: TextStyle(
+                  color: AppKleuren.tekstZacht(d),
+                  fontSize: AppMaten.fsKlein,
+                ),
+              ),
               if (_melding.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
-                  child: Text(_melding,
-                      style: TextStyle(
-                          color: AppKleuren.gevaar(d),
-                          fontWeight: FontWeight.w700)),
+                  child: Text(
+                    _melding,
+                    style: TextStyle(
+                      color: AppKleuren.gevaar(d),
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ),
-              for (final groep in GolfClubs.groups.entries) ...[
-                SectieKop(donker: d, tekst: s.clubGroep(groep.key)),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final id in groep.value)
-                      FilterChip(
-                        label: Text(s.club(id)),
-                        selected: bag.contains(id),
-                        onSelected: (v) => _wissel(id, v),
+              const SizedBox(height: 14),
+              // Same chips as the bag in strokes_gained: one list, long to short.
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final c in GolfClubs.catalog)
+                    IntrinsicWidth(
+                      child: Tikbaar(
+                        key: Key('tas_$c'),
+                        label: s.club(c),
+                        onTap: () => _wissel(c, !bag.contains(c)),
+                        minSize: const Size(0, 32),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 9,
+                          ),
+                          decoration: BoxDecoration(
+                            color: bag.contains(c)
+                                ? AppKleuren.accent(d).withValues(alpha: 0.18)
+                                : AppKleuren.kaart2(d),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: bag.contains(c)
+                                  ? AppKleuren.accent(d)
+                                  : AppKleuren.kaartRand(d),
+                            ),
+                          ),
+                          child: Text(
+                            c == s.club(c) ? c : '$c · ${s.club(c)}',
+                            style: TextStyle(
+                              color: AppKleuren.tekst(d),
+                              fontSize: AppMaten.fsKlein,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
                       ),
-                  ],
-                ),
-              ],
+                    ),
+                ],
+              ),
             ],
           ),
         );

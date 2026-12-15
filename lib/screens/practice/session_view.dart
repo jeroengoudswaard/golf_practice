@@ -5,9 +5,13 @@ import '../../models/club.dart';
 import '../../models/drill.dart';
 import '../../models/practice_session.dart';
 import '../../services/practice_service.dart';
+import '../../services/practice_stats.dart';
+import '../../services/shot_logic.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common/buttons.dart';
 import '../../widgets/common/card_container.dart';
+import '../../widgets/club_strip.dart';
+import '../../widgets/leave_buttons.dart';
 import '../history/session_card.dart';
 import '../history/session_detail.dart';
 import 'shot_sheet.dart';
@@ -41,9 +45,12 @@ class _SessionViewState extends State<SessionView> {
     super.dispose();
   }
 
-  Future<void> _slag({bool hit = true}) async {
+  Future<void> _slag({bool hit = true, double? meters}) async {
     final s = widget.config.strings;
-    final uitkomst = await service.recordShot(hit: hit, measured: _afstand.text);
+    final uitkomst = await service.recordShot(
+      hit: hit,
+      measured: meters != null ? '$meters' : _afstand.text,
+    );
     if (!mounted) return;
     setState(() {
       switch (uitkomst) {
@@ -51,7 +58,7 @@ class _SessionViewState extends State<SessionView> {
           _fout = null;
           _afstand.clear();
         case ShotOutcome.invalidMeasurement:
-          _fout = s.ongeldigeAfstand;
+          _fout = null; // Save stays disabled until the distance is valid.
         case ShotOutcome.limitReached:
           _fout = s.limietBereikt;
         case ShotOutcome.noSession:
@@ -60,8 +67,11 @@ class _SessionViewState extends State<SessionView> {
           _fout = s.opslaanMislukt;
       }
     });
+    final drill = service.active?.drill;
     if (uitkomst == ShotOutcome.saved &&
-        (service.active?.drill.isMeasured ?? false)) {
+        drill != null &&
+        drill.isMeasured &&
+        !LeaveButtons.appliesTo(drill)) {
       _afstandFocus.requestFocus();
     }
   }
@@ -70,48 +80,22 @@ class _SessionViewState extends State<SessionView> {
     final nav = Navigator.of(context);
     final klaar = await service.finish();
     if (klaar == null) return;
-    nav.push(MaterialPageRoute<void>(
-      builder: (_) => SessionDetail(
+    nav.push(
+      MaterialPageRoute<void>(
+        builder: (_) => SessionDetail(
           config: widget.config,
           service: service,
           sessieId: klaar.id,
-          samenvatting: true),
-    ));
+          samenvatting: true,
+        ),
+      ),
+    );
   }
 
   Future<void> _afbreken() async {
     if (await bevestigAfbreken(context, widget.config)) {
       await service.abort();
     }
-  }
-
-  Future<void> _kiesClub() async {
-    final d = widget.config.isDonker;
-    final s = widget.config.strings;
-    final clubs = GolfClubs.ordered({...service.bag, service.club});
-    final gekozen = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final c in clubs)
-                ChoiceChip(
-                  label: Text(s.club(c)),
-                  selected: c == service.club,
-                  selectedColor: AppKleuren.accent(d).withValues(alpha: 0.25),
-                  onSelected: (_) => Navigator.pop(ctx, c),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (gekozen != null) await service.selectClub(gekozen);
   }
 
   @override
@@ -129,15 +113,20 @@ class _SessionViewState extends State<SessionView> {
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(s.drillNaam(drill), maxLines: 1, overflow: TextOverflow.ellipsis),
+            Text(
+              s.drillNaam(drill),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
             Text(
               sessie.limitReached
                   ? s.limietBereikt
                   : s.slagVan(aantal + 1, drill.maxShots),
               style: TextStyle(
-                  color: AppKleuren.tekstZacht(d),
-                  fontSize: AppMaten.fsBasis,
-                  fontWeight: FontWeight.w500),
+                color: AppKleuren.tekstZacht(d),
+                fontSize: AppMaten.fsBasis,
+                fontWeight: FontWeight.w500,
+              ),
             ),
           ],
         ),
@@ -152,15 +141,19 @@ class _SessionViewState extends State<SessionView> {
               PopupMenuItem(
                 value: 'afronden',
                 child: ListTile(
-                    leading: const Icon(Icons.flag_outlined),
-                    title: Text(s.afronden)),
+                  leading: const Icon(Icons.flag_outlined),
+                  title: Text(s.afronden),
+                ),
               ),
               PopupMenuItem(
                 value: 'afbreken',
                 child: ListTile(
-                    leading: Icon(Icons.close, color: AppKleuren.gevaar(d)),
-                    title: Text(s.afbreken,
-                        style: TextStyle(color: AppKleuren.gevaar(d)))),
+                  leading: Icon(Icons.close, color: AppKleuren.gevaar(d)),
+                  title: Text(
+                    s.afbreken,
+                    style: TextStyle(color: AppKleuren.gevaar(d)),
+                  ),
+                ),
               ),
             ],
           ),
@@ -183,20 +176,22 @@ class _SessionViewState extends State<SessionView> {
               children: [
                 _DoelKaart(config: widget.config, sessie: sessie),
                 const SizedBox(height: 12),
-                Row(
-                  children: [
-                    ActionChip(
-                      avatar: const Icon(Icons.sports_golf, size: 18),
-                      label: Text('${s.clubLabel}: ${s.club(service.club)}'),
-                      onPressed: _kiesClub,
-                    ),
-                  ],
+                ClubStrip(
+                  bag: GolfClubs.ordered({...service.bag, service.club}),
+                  gekozen: service.club,
+                  donker: d,
+                  meerLabel: s.meerClubs,
+                  gemiddelden: ClubCarry.of(service.allSessions),
+                  onKies: service.selectClub,
                 ),
                 const SizedBox(height: 12),
-                Text(s.contactLabel,
-                    style: TextStyle(
-                        color: AppKleuren.tekstZacht(d),
-                        fontSize: AppMaten.fsBasis)),
+                Text(
+                  s.contactLabel,
+                  style: TextStyle(
+                    color: AppKleuren.tekstZacht(d),
+                    fontSize: AppMaten.fsBasis,
+                  ),
+                ),
                 const SizedBox(height: 6),
                 ContactKeuze(
                   config: widget.config,
@@ -208,20 +203,28 @@ class _SessionViewState extends State<SessionView> {
                   tekst: s.slagenKop,
                   actie: aantal == 0
                       ? null
-                      : Text(sessieResultaat(s, sessie),
+                      : Text(
+                          sessieResultaat(s, sessie),
                           style: TextStyle(
-                              color: AppKleuren.tekstZacht(d),
-                              fontSize: AppMaten.fsKlein)),
+                            color: AppKleuren.tekstZacht(d),
+                            fontSize: AppMaten.fsKlein,
+                          ),
+                        ),
                 ),
                 if (aantal == 0)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Text(s.slagen0,
-                        style: TextStyle(color: AppKleuren.tekstMos(d))),
+                    child: Text(
+                      s.slagen0,
+                      style: TextStyle(color: AppKleuren.tekstMos(d)),
+                    ),
                   )
                 else
                   SlagenLijst(
-                      config: widget.config, service: service, sessie: sessie),
+                    config: widget.config,
+                    service: service,
+                    sessie: sessie,
+                  ),
               ],
             ),
           ),
@@ -265,12 +268,15 @@ class _DoelKaart extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
       child: Column(
         children: [
-          Text(s.doel.toUpperCase(),
-              style: TextStyle(
-                  color: AppKleuren.tekstMos(d),
-                  fontSize: AppMaten.fsKlein,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 1.1)),
+          Text(
+            s.doel.toUpperCase(),
+            style: TextStyle(
+              color: AppKleuren.tekstMos(d),
+              fontSize: AppMaten.fsKlein,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 1.1,
+            ),
+          ),
           Text(
             sessie.limitReached ? '✓' : s.meters(doel),
             key: const Key('doel'),
@@ -281,9 +287,11 @@ class _DoelKaart extends StatelessWidget {
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
-          Text(onder,
-              textAlign: TextAlign.center,
-              style: TextStyle(color: AppKleuren.tekstZacht(d))),
+          Text(
+            onder,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: AppKleuren.tekstZacht(d)),
+          ),
         ],
       ),
     );
@@ -328,10 +336,11 @@ class SlagenLijst extends StatelessWidget {
               title: Text(
                 s.slagUitslag(sessie.drill, slagen[i]),
                 style: TextStyle(
-                    color: AppKleuren.tekst(d),
-                    fontSize: AppMaten.fsGroot,
-                    fontWeight: FontWeight.w600,
-                    fontFeatures: const [FontFeature.tabularFigures()]),
+                  color: AppKleuren.tekst(d),
+                  fontSize: AppMaten.fsGroot,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
               subtitle: Text(
                 [
@@ -342,13 +351,18 @@ class SlagenLijst extends StatelessWidget {
                 ].join(' · '),
                 style: TextStyle(color: AppKleuren.tekstMos(d)),
               ),
-              trailing: Icon(Icons.edit_outlined,
-                  size: 18, color: AppKleuren.tekstMos(d)),
-              onTap: () => toonSlagSheet(context,
-                  config: config,
-                  service: service,
-                  sessie: sessie,
-                  slag: slagen[i]),
+              trailing: Icon(
+                Icons.edit_outlined,
+                size: 18,
+                color: AppKleuren.tekstMos(d),
+              ),
+              onTap: () => toonSlagSheet(
+                context,
+                config: config,
+                service: service,
+                sessie: sessie,
+                slag: slagen[i],
+              ),
             ),
           ],
         ],
@@ -375,7 +389,7 @@ class _OnderPaneel extends StatelessWidget {
   final TextEditingController afstand;
   final FocusNode afstandFocus;
   final String? fout;
-  final Future<void> Function({bool hit}) onSlag;
+  final Future<void> Function({bool hit, double? meters}) onSlag;
   final VoidCallback onAfronden;
 
   @override
@@ -393,40 +407,73 @@ class _OnderPaneel extends StatelessWidget {
         icoon: Icons.flag,
         onPressed: busy ? null : onAfronden,
       );
-    } else if (drill.isMeasured) {
-      hoofd = Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    } else if (LeaveButtons.appliesTo(drill)) {
+      hoofd = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Expanded(
-            child: TextField(
-              key: const Key('afstand'),
-              controller: afstand,
-              focusNode: afstandFocus,
-              keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
-              textInputAction: TextInputAction.done,
-              style: const TextStyle(
-                  fontSize: AppMaten.fsHero, fontWeight: FontWeight.w700),
-              decoration: InputDecoration(
-                labelText: drill.measurement == MeasurementType.proximity
-                    ? s.restVraag
-                    : s.carryVraag,
-                suffixText: 'm',
+          Padding(
+            padding: const EdgeInsets.only(left: 4, bottom: 4),
+            child: Text(
+              s.restVraag,
+              style: TextStyle(
+                color: AppKleuren.tekstZacht(d),
+                fontSize: AppMaten.fsKlein,
+                fontWeight: FontWeight.w600,
               ),
-              onSubmitted: (_) => onSlag(),
             ),
           ),
-          const SizedBox(width: 10),
-          SizedBox(
-            height: 56,
-            child: PrimaryButton(
-              donker: d,
-              tekst: s.opslaan,
-              icoon: Icons.check,
-              onPressed: busy ? null : () => onSlag(),
-            ),
+          LeaveButtonsGrid(
+            donker: d,
+            strings: s,
+            onKies: busy ? null : (v) => onSlag(meters: v),
           ),
         ],
+      );
+    } else if (drill.isMeasured) {
+      // Save is only active with a valid distance, so no error text is needed.
+      hoofd = ValueListenableBuilder<TextEditingValue>(
+        valueListenable: afstand,
+        builder: (context, waarde, _) {
+          final geldig = ShotScoring.parseMeters(waarde.text) != null;
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: TextField(
+                  key: const Key('afstand'),
+                  controller: afstand,
+                  focusNode: afstandFocus,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  textInputAction: TextInputAction.done,
+                  style: const TextStyle(
+                    fontSize: AppMaten.fsHero,
+                    fontWeight: FontWeight.w700,
+                  ),
+                  decoration: InputDecoration(
+                    labelText: drill.measurement == MeasurementType.proximity
+                        ? s.restVraag
+                        : s.carryVraag,
+                    suffixText: 'm',
+                  ),
+                  onSubmitted: (_) => geldig ? onSlag() : null,
+                ),
+              ),
+              const SizedBox(width: 10),
+              SizedBox(
+                height: 56,
+                child: PrimaryButton(
+                  donker: d,
+                  tekst: s.opslaan,
+                  icoon: Icons.check,
+                  onPressed: busy || !geldig ? null : () => onSlag(),
+                ),
+              ),
+            ],
+          );
+        },
       );
     } else {
       hoofd = Row(
@@ -445,7 +492,9 @@ class _OnderPaneel extends StatelessWidget {
             child: PrimaryButton(
               donker: d,
               breed: true,
-              tekst: drill.measurement == MeasurementType.make ? s.erin : s.raak,
+              tekst: drill.measurement == MeasurementType.make
+                  ? s.erin
+                  : s.raak,
               icoon: Icons.check,
               onPressed: busy ? null : () => onSlag(hit: true),
             ),
@@ -467,10 +516,13 @@ class _OnderPaneel extends StatelessWidget {
               if (fout != null)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(fout!,
-                      style: TextStyle(
-                          color: AppKleuren.gevaar(d),
-                          fontWeight: FontWeight.w600)),
+                  child: Text(
+                    fout!,
+                    style: TextStyle(
+                      color: AppKleuren.gevaar(d),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ),
               hoofd,
             ],

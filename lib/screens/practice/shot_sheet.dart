@@ -6,9 +6,13 @@ import '../../models/drill.dart';
 import '../../models/practice_session.dart';
 import '../../models/practice_shot.dart';
 import '../../services/practice_service.dart';
+import '../../services/practice_stats.dart';
+import '../../services/shot_logic.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common/buttons.dart';
 import '../../widgets/common/dialogs.dart';
+import '../../widgets/club_strip.dart';
+import '../../widgets/leave_buttons.dart';
 
 /// Edit or delete one shot (also in a finished session). Deleting offers
 /// undo in a SnackBar.
@@ -26,20 +30,26 @@ Future<void> toonSlagSheet(
     isScrollControlled: true,
     showDragHandle: true,
     builder: (ctx) => _SlagSheet(
-        config: config, service: service, sessie: sessie, slag: slag),
+      config: config,
+      service: service,
+      sessie: sessie,
+      slag: slag,
+    ),
   );
   if (verwijderd == true) {
     final weg = await service.removeShot(sessie.id, slag.id);
     if (weg == null) return;
     messenger
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        content: Text(s.slagVerwijderd),
-        action: SnackBarAction(
-          label: s.ongedaanMaken,
-          onPressed: () => service.restoreShot(sessie.id, weg),
+      ..showSnackBar(
+        SnackBar(
+          content: Text(s.slagVerwijderd),
+          action: SnackBarAction(
+            label: s.ongedaanMaken,
+            onPressed: () => service.restoreShot(sessie.id, weg),
+          ),
         ),
-      ));
+      );
   }
 }
 
@@ -77,6 +87,11 @@ class _SlagSheetState extends State<_SlagSheet> {
     super.dispose();
   }
 
+  /// Save is only possible with a valid distance, so no error text is needed.
+  bool get _geldig =>
+      !widget.sessie.drill.isMeasured ||
+      ShotScoring.parseMeters(_afstand.text) != null;
+
   Future<void> _opslaan() async {
     final drill = widget.sessie.drill;
     final uitkomst = await widget.service.editShot(
@@ -93,7 +108,7 @@ class _SlagSheetState extends State<_SlagSheet> {
       case ShotOutcome.saved:
         Navigator.pop(context, false);
       case ShotOutcome.invalidMeasurement:
-        setState(() => _fout = widget.config.strings.ongeldigeAfstand);
+        break; // Save stays disabled until the distance is valid.
       default:
         setState(() => _fout = widget.config.strings.opslaanMislukt);
     }
@@ -109,42 +124,72 @@ class _SlagSheetState extends State<_SlagSheet> {
 
     return Padding(
       padding: EdgeInsets.fromLTRB(
-          20, 0, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
+        20,
+        0,
+        20,
+        20 + MediaQuery.viewInsetsOf(context).bottom,
+      ),
       child: SingleChildScrollView(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('${s.slagWijzigen} $nr',
-                style: TextStyle(
-                    color: AppKleuren.tekst(d),
-                    fontSize: AppMaten.fsTitel,
-                    fontWeight: FontWeight.w800)),
-            Text('${s.doel}: ${s.meters(widget.slag.targetMeters)}',
-                style: TextStyle(color: AppKleuren.tekstZacht(d))),
+            Text(
+              '${s.slagWijzigen} $nr',
+              style: TextStyle(
+                color: AppKleuren.tekst(d),
+                fontSize: AppMaten.fsTitel,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            Text(
+              '${s.doel}: ${s.meters(widget.slag.targetMeters)}',
+              style: TextStyle(color: AppKleuren.tekstZacht(d)),
+            ),
             const SizedBox(height: 16),
-            if (drill.isMeasured)
+            if (LeaveButtons.appliesTo(drill)) ...[
+              Text(
+                s.restVraag,
+                style: TextStyle(
+                  color: AppKleuren.tekstZacht(d),
+                  fontSize: AppMaten.fsKlein,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 4),
+              LeaveButtonsGrid(
+                donker: d,
+                strings: s,
+                gekozen: ShotScoring.parseMeters(_afstand.text),
+                onKies: (v) => setState(() => _afstand.text = '$v'),
+              ),
+            ] else if (drill.isMeasured)
               TextField(
                 controller: _afstand,
                 autofocus: true,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
                 decoration: InputDecoration(
                   labelText: drill.measurement == MeasurementType.proximity
                       ? s.restVraag
                       : s.carryVraag,
                   errorText: _fout,
                 ),
-                onSubmitted: (_) => _opslaan(),
+                onChanged: (_) => setState(() {}),
+                onSubmitted: (_) => _geldig ? _opslaan() : null,
               )
             else ...[
               SegmentedButton<bool>(
                 segments: [
                   ButtonSegment(
-                      value: true,
-                      label: Text(drill.measurement == MeasurementType.make
+                    value: true,
+                    label: Text(
+                      drill.measurement == MeasurementType.make
                           ? s.erin
-                          : s.raak)),
+                          : s.raak,
+                    ),
+                  ),
                   ButtonSegment(value: false, label: Text(s.mis)),
                 ],
                 selected: {_raak},
@@ -153,23 +198,35 @@ class _SlagSheetState extends State<_SlagSheet> {
               if (_fout != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
-                  child: Text(_fout!,
-                      style: TextStyle(color: AppKleuren.gevaar(d))),
+                  child: Text(
+                    _fout!,
+                    style: TextStyle(color: AppKleuren.gevaar(d)),
+                  ),
                 ),
             ],
             const SizedBox(height: 16),
-            DropdownButtonFormField<String>(
-              initialValue: _club,
-              decoration: InputDecoration(labelText: s.clubLabel),
-              items: [
-                for (final c in clubs)
-                  DropdownMenuItem(value: c, child: Text(s.club(c))),
-              ],
-              onChanged: (v) => setState(() => _club = v ?? _club),
+            Text(
+              s.clubLabel,
+              style: TextStyle(
+                color: AppKleuren.tekstZacht(d),
+                fontSize: AppMaten.fsKlein,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 6),
+            ClubStrip(
+              bag: clubs,
+              gekozen: _club,
+              donker: d,
+              meerLabel: s.meerClubs,
+              gemiddelden: ClubCarry.of(widget.service.allSessions),
+              onKies: (c) => setState(() => _club = c),
             ),
             const SizedBox(height: 16),
-            Text(s.contactLabel,
-                style: TextStyle(color: AppKleuren.tekstZacht(d))),
+            Text(
+              s.contactLabel,
+              style: TextStyle(color: AppKleuren.tekstZacht(d)),
+            ),
             const SizedBox(height: 6),
             ContactKeuze(
               config: widget.config,
@@ -182,12 +239,13 @@ class _SlagSheetState extends State<_SlagSheet> {
               breed: true,
               tekst: s.opslaan,
               icoon: Icons.check,
-              onPressed: _opslaan,
+              onPressed: _geldig ? _opslaan : null,
             ),
             const SizedBox(height: 8),
             TextButton.icon(
               style: TextButton.styleFrom(
-                  foregroundColor: AppKleuren.gevaar(d)),
+                foregroundColor: AppKleuren.gevaar(d),
+              ),
               onPressed: () => Navigator.pop(context, true),
               icon: const Icon(Icons.delete_outline),
               label: Text(s.verwijderen),
