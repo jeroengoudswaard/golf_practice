@@ -1,0 +1,511 @@
+import '../models/club.dart';
+import '../models/drill.dart';
+import '../models/practice_shot.dart';
+import '../services/practice_recommendations.dart';
+import '../services/practice_stats.dart';
+import '../services/sg_profile.dart';
+
+enum AppTaal { nederlands, engels }
+
+/// All UI text, Dutch and English. `_t(nl, en)` keeps both languages side
+/// by side, so a missing translation stands out (same as gym_tracker).
+class AppStrings {
+  const AppStrings(this.taal, {this.yards = false});
+
+  final AppTaal taal;
+
+  /// Yards (off the green) and feet (on the green) instead of meters, as in
+  /// strokes_gained. Everything is stored in meters; only display and input
+  /// are converted.
+  final bool yards;
+
+  bool get nl => taal == AppTaal.nederlands;
+  String _t(String nl, String en) => this.nl ? nl : en;
+
+  // ── Numbers ─────────────────────────────────────────────────────────
+  static const double _yd = 1.09361, _ft = 3.28084;
+
+  /// Unit symbol: m, or yd / ft (on the green).
+  String eenheid({bool green = false}) => !yards ? 'm' : (green ? 'ft' : 'yd');
+
+  double naarDisplay(double m, {bool green = false}) =>
+      !yards ? m : m * (green ? _ft : _yd);
+
+  double naarMeters(double v, {bool green = false}) =>
+      !yards ? v : v / (green ? _ft : _yd);
+
+  /// The number only: "2,5" in meters, whole yards or feet otherwise.
+  String afstandGetal(double m, {bool green = false}) =>
+      yards ? '${naarDisplay(m, green: green).round()}' : getal(m);
+
+  /// "72 m", "2,5 m" / "2.5 m": at most one decimal, no trailing ",0";
+  /// "79 yd" or "8 ft" in yards mode.
+  String meters(double m, {bool green = false}) =>
+      '${afstandGetal(m, green: green)} ${eenheid(green: green)}';
+
+  /// Typed text in the display unit → text in meters for the service.
+  /// Text that is not a number is passed on unchanged (and refused there).
+  String invoerNaarMeters(String tekst, {bool green = false}) {
+    final v = double.tryParse(tekst.trim().replaceAll(',', '.'));
+    if (v == null) return tekst;
+    return '${naarMeters(v, green: green)}';
+  }
+
+  /// Target distances: on the green for putting drills.
+  static bool doelOpGreen(Drill d) => d.area == PracticeArea.putting;
+
+  /// Result and tolerance: on the green for distance-to-hole and putts.
+  static bool uitslagOpGreen(Drill d) =>
+      d.measurement == MeasurementType.proximity ||
+      d.measurement == MeasurementType.make;
+
+  String getal(double v, {int decimalen = 1}) {
+    var txt = v.toStringAsFixed(decimalen);
+    if (txt.contains('.')) {
+      txt = txt.replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), '');
+    }
+    return nl ? txt.replaceAll('.', ',') : txt;
+  }
+
+  String procent(double share) => '${(share * 100).round()}%';
+
+  /// "+1,2" / "−0,8" strokes per round.
+  String sg(double v) =>
+      '${v >= 0 ? '+' : '−'}${getal(v.abs(), decimalen: 1)}';
+
+  String datum(DateTime d) {
+    final l = d.toLocal();
+    final maanden = nl
+        ? const ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec']
+        : const ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return nl
+        ? '${l.day} ${maanden[l.month - 1]} ${l.year}'
+        : '${maanden[l.month - 1]} ${l.day}, ${l.year}';
+  }
+
+  /// "15 dec" / "Dec 15".
+  String datumKort(DateTime d) {
+    final lang = datum(d);
+    return nl ? lang.substring(0, lang.lastIndexOf(' ')) : lang.substring(0, lang.indexOf(','));
+  }
+
+  /// "december 2026" / "December 2026".
+  String maand(DateTime d) {
+    final l = d.toLocal();
+    const nlM = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'];
+    const enM = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    return '${(nl ? nlM : enM)[l.month - 1]} ${l.year}';
+  }
+
+  String tijd(DateTime d) {
+    final l = d.toLocal();
+    return '${l.hour}:${l.minute.toString().padLeft(2, '0')}';
+  }
+
+  /// "12 min", "1 u 5 min" / "1 h 5 min".
+  String duur(Duration d) {
+    final m = d.inMinutes;
+    if (m < 60) return '${m < 1 ? 1 : m} min';
+    final u = m ~/ 60, r = m % 60;
+    final uur = _t('u', 'h');
+    return r == 0 ? '$u $uur' : '$u $uur $r min';
+  }
+
+  String geleden(int dagen) {
+    if (dagen <= 0) return _t('vandaag', 'today');
+    if (dagen == 1) return _t('gisteren', 'yesterday');
+    return _t('$dagen dagen geleden', '$dagen days ago');
+  }
+
+  // ── Navigation ──────────────────────────────────────────────────────
+  String get appNaam => 'Shot Wizard';
+  String get tabOefenen => _t('Oefenen', 'Practice');
+  String get tabDrills => 'Drills';
+  String get tabProgress => 'Progress';
+  String get tabMeer => _t('Meer', 'More');
+
+  // ── General ─────────────────────────────────────────────────────────
+  String get annuleren => _t('Annuleren', 'Cancel');
+  String get opslaan => _t('Opslaan', 'Save');
+  String get verwijderen => _t('Verwijderen', 'Delete');
+  String get ongedaanMaken => _t('Ongedaan maken', 'Undo');
+  String get klaar => _t('Klaar', 'Done');
+  String get start => 'Start';
+  String get alles => _t('Alles', 'All');
+  String get bewerken => _t('Bewerken', 'Edit');
+  String get laden => _t('Laden…', 'Loading…');
+  String laadFout(Object e) => _t('Laden mislukt: $e', 'Loading failed: $e');
+  String get opslaanMislukt =>
+      _t('Opslaan mislukt. Probeer het opnieuw.', 'Could not save. Try again.');
+
+  // ── Areas, drills, scoring ──────────────────────────────────────────
+  String gebied(PracticeArea a) => switch (a) {
+        PracticeArea.driver => 'Driver',
+        PracticeArea.woods => _t('Hout en hybrides', 'Woods and hybrids'),
+        PracticeArea.longIrons => _t('Lange ijzers', 'Long irons'),
+        PracticeArea.wedges => 'Wedges',
+        PracticeArea.chipping => _t('Chippen', 'Chipping'),
+        PracticeArea.putting => _t('Putten', 'Putting'),
+      };
+
+  static const Map<String, (String, String)> _drillNamen = {
+    'driver_corridor': ('Driver in de corridor', 'Driver corridor'),
+    'driver_random': ('Driver op wisselende lengte', 'Driver random length'),
+    'driver_start_line': ('Driver op startlijn', 'Driver start line'),
+    'woods_corridor': ('Hout in de corridor', 'Woods corridor'),
+    'woods_carry': ('Hout carry-ladder', 'Woods carry ladder'),
+    'woods_target': ('Hout op doel', 'Woods to target'),
+    'irons_carry': ('IJzers carry-ladder', 'Irons carry ladder'),
+    'irons_gate': ('IJzers door de poort', 'Irons through the gate'),
+    'irons_random': ('IJzers op wisselende lengte', 'Irons random length'),
+    'wedge_random': ('Wedges op wisselende lengte', 'Wedges random length'),
+    'wedge_ladder': ('Wedge-ladder', 'Wedge ladder'),
+    'wedge_three': ('Wedge op {70}', 'Wedge to {70}'),
+    'chip_25m': ('Chippen vanaf {25}', 'Chip from {25}'),
+    'chip_landing': ('Chippen op landingsplek', 'Chip to a landing spot'),
+    'chip_slope': ('Chippen op een helling', 'Chip on a slope'),
+    'putt_lag': ('Lange putts', 'Lag putts'),
+    'putt_pressure': ('Korte putts onder druk', 'Pressure putts'),
+    'putt_random': ('Putts op wisselende lengte', 'Random putts'),
+  };
+
+  String drillNaam(Drill d) {
+    if (d.name != null) return d.name!;
+    final n = _drillNamen[d.id];
+    if (n != null) {
+      // "{70}" is a distance in meters, shown in the chosen unit.
+      return (nl ? n.$1 : n.$2).replaceAllMapped(
+          RegExp(r'\{(\d+)\}'), (m) => meters(double.parse(m[1]!)));
+    }
+    return d.id.replaceAll('_', ' ');
+  }
+
+  bool heeftNaam(String id) => _drillNamen.containsKey(id);
+
+  String meetwijze(MeasurementType m) => switch (m) {
+        MeasurementType.carry => 'Carry',
+        MeasurementType.proximity => _t('Afstand tot de hole', 'Distance to hole'),
+        MeasurementType.success => _t('Raak of mis', 'Hit or miss'),
+        MeasurementType.make => _t('Erin of mis', 'Made or missed'),
+      };
+
+  String doelModus(TargetMode m) => switch (m) {
+        TargetMode.random => _t('Wisselend doel', 'Random target'),
+        TargetMode.ladder => 'Ladder',
+        TargetMode.fixed => _t('Vast doel', 'Fixed target'),
+      };
+
+  /// "30–110 m · 30 slagen".
+  String drillMeta(Drill d) {
+    final g = doelOpGreen(d);
+    final afstand = d.minDistance == d.maxDistance
+        ? meters(d.minDistance, green: g)
+        : '${afstandGetal(d.minDistance, green: g)}–${meters(d.maxDistance, green: g)}';
+    return '$afstand · ${slagen(d.maxShots)}';
+  }
+
+  String slagen(int n) => n == 1 ? _t('1 slag', '1 shot') : _t('$n slagen', '$n shots');
+  String sessies(int n) =>
+      n == 1 ? _t('1 sessie', '1 session') : _t('$n sessies', '$n sessions');
+
+  /// The scoring rule in one sentence.
+  String regel(Drill d) {
+    final tol = meters(d.tolerance, green: uitslagOpGreen(d));
+    return switch (d.measurement) {
+      MeasurementType.carry => _t('Raak als de carry binnen $tol van het doel is.',
+          'Success when the carry is within $tol of the target.'),
+      MeasurementType.proximity => _t('Raak als de bal binnen $tol van de hole ligt.',
+          'Success when the ball stops within $tol of the hole.'),
+      MeasurementType.success => _t('Tik Raak of Mis na elke slag.',
+          'Tap Hit or Miss after each shot.'),
+      MeasurementType.make => _t('Tik Erin of Mis na elke putt.',
+          'Tap Made or Missed after each putt.'),
+    };
+  }
+
+  String club(String id) {
+    switch (id) {
+      case 'D':
+        return 'Driver';
+      case '3W':
+      case '5W':
+      case '7W':
+        return _t('${id[0]}-hout', '${id[0]} wood');
+      case '2H':
+      case '3H':
+      case '4H':
+      case '5H':
+        return '${id[0]}-hybrid';
+      case 'PW':
+      case 'GW':
+      case 'SW':
+      case 'LW':
+        return id;
+      case 'P':
+        return 'Putter';
+      default:
+        return GolfClubs.valid(id) ? _t('${id[0]}-ijzer', '${id[0]} iron') : id;
+    }
+  }
+
+  String clubGroep(String key) => switch (key) {
+        'Driver and woods' => _t('Driver en hout', 'Driver and woods'),
+        'Hybrids' => _t('Hybrides', 'Hybrids'),
+        'Irons' => _t('IJzers', 'Irons'),
+        'Wedges' => 'Wedges',
+        'Putter' => 'Putter',
+        _ => key,
+      };
+
+  String contact(Contact c) => switch (c) {
+        Contact.clean => _t('Schoon', 'Clean'),
+        Contact.fat => _t('Vet', 'Fat'),
+        Contact.thin => _t('Dun', 'Thin'),
+        Contact.heel => _t('Hiel', 'Heel'),
+        Contact.other => _t('Anders', 'Other'),
+      };
+
+  // ── Practice tab ────────────────────────────────────────────────────
+  String get volgendeOefening => _t('Volgende oefening', 'Next drill');
+  String get ookGoed => _t('Ook goed om te doen', 'Also worth doing');
+  String get alleDrills => _t('Alle drills', 'All drills');
+  String get recenteSessies => _t('Recente sessies', 'Recent sessions');
+  String get alleSessies => _t('Alle sessies', 'All sessions');
+  String? weekRegel(int dezeWeek, int wekenOpRij) {
+    if (dezeWeek == 0 && wekenOpRij < 2) return null;
+    final deel1 = _t('${sessies(dezeWeek)} deze week', '${sessies(dezeWeek)} this week');
+    if (wekenOpRij < 2) return deel1;
+    return '$deel1 · ${_t('$wekenOpRij weken op rij', '$wekenOpRij weeks in a row')}';
+  }
+
+  String reden(PracticeRecommendation r) => switch (r.kind) {
+        RecommendationKind.baseline => _t('Basis opbouwen', 'Build a baseline'),
+        RecommendationKind.measure => _t('Meet je resultaten', 'Measure your results'),
+        RecommendationKind.belowGoal => _t('Onder je doel', 'Below your goal'),
+        RecommendationKind.notRecent => _t('Al even niet gedaan', 'Not practised recently'),
+        RecommendationKind.maintain => _t('Bijhouden', 'Keep it sharp'),
+      };
+
+  String bewijs(PracticeRecommendation r) {
+    final delen = <String>[];
+    switch (r.kind) {
+      case RecommendationKind.baseline:
+        delen.add(r.shots == 0
+            ? _t('Nog niet geoefend', 'Not practised yet')
+            : _t('Nog ${slagen(r.missingShots)} nodig voor een oordeel',
+                '${slagen(r.missingShots)} more needed for a verdict'));
+      case RecommendationKind.measure:
+        delen.add(_t('Pas ${r.measuredShots} gemeten; vul afstanden in',
+            'Only ${r.measuredShots} measured; enter distances'));
+      case RecommendationKind.belowGoal:
+      case RecommendationKind.notRecent:
+      case RecommendationKind.maintain:
+        final p = r.progress;
+        if (p != null) delen.add('${metriek(p)} · ${doelTekst(p)}');
+        if (r.daysSincePractice != null) delen.add(geleden(r.daysSincePractice!));
+    }
+    final sgv = r.sgPerRound;
+    if (sgv != null) {
+      delen.add(_t('op de baan ${sg(sgv)} per ronde', 'on the course ${sg(sgv)} per round'));
+    }
+    return delen.join(' · ');
+  }
+
+  // ── Session ─────────────────────────────────────────────────────────
+  String get doel => _t('Doel', 'Target');
+  String slagVan(int nr, int max) => _t('Slag $nr van $max', 'Shot $nr of $max');
+  String marge(double tol) => '± ${meters(tol)}';
+  String binnen(double tol) => _t('binnen ${meters(tol, green: true)} van de hole',
+      'within ${meters(tol, green: true)} of the hole');
+  String get clubLabel => 'Club';
+  String get meerClubs => _t('meer…', 'more…');
+  String tasTeller(int n) => _t('$n van max. 14 clubs geselecteerd', '$n of max. 14 clubs selected');
+  String get contactLabel => _t('Contact (optioneel)', 'Contact (optional)');
+  String get carryVraag =>
+      _t('Hoe ver vloog hij? (${eenheid()})', 'How far did it carry? (${eenheid()})');
+  String get restVraag => _t('Hoe ver van de hole? (${eenheid(green: true)})',
+      'How far from the hole? (${eenheid(green: true)})');
+  String get slagOpslaan => _t('Slag opslaan', 'Save shot');
+  String get raak => _t('Raak', 'Hit');
+  String get mis => _t('Mis', 'Miss');
+  String get erin => _t('Erin', 'Made');
+  String get limietBereikt =>
+      _t('Alle slagen gedaan. Rond de sessie af.', 'All shots done. Finish the session.');
+  String get afronden => _t('Afronden', 'Finish');
+  String get afbreken => _t('Sessie afbreken', 'Abandon session');
+  String get afbrekenVraag => _t('Sessie afbreken?', 'Abandon session?');
+  String get afbrekenUitleg => _t('De slagen van deze sessie worden niet bewaard.',
+      'The shots of this session will not be kept.');
+  String get slagen0 => _t('Nog geen slagen. Sla je eerste bal!', 'No shots yet. Hit your first ball!');
+  String get slagenKop => _t('Slagen', 'Shots');
+  String get slagVerwijderd => _t('Slag verwijderd', 'Shot deleted');
+  String get slagWijzigen => _t('Slag wijzigen', 'Edit shot');
+  String get eersteSessieKlaar => _t('Eerst de lopende sessie afronden', 'Finish the current session first');
+  String raakVan(int raak, int totaal) => _t('$raak van $totaal raak', '$raak of $totaal hits');
+
+  /// Short result of one shot: "71 m (+1)", "Raak", "1,5 m".
+  String slagUitslag(Drill d, PracticeShot s) {
+    final m = s.measuredMeters;
+    if (d.measurement == MeasurementType.carry && m != null) {
+      final verschil = m - s.targetMeters;
+      final teken = verschil >= 0 ? '+' : '−';
+      return '${meters(m)} ($teken${afstandGetal(verschil.abs())})';
+    }
+    if (m != null) return meters(m, green: uitslagOpGreen(d));
+    if (d.measurement == MeasurementType.make) return s.success == true ? erin : mis;
+    return s.success == true ? raak : mis;
+  }
+
+  // ── Summary / history ───────────────────────────────────────────────
+  String get sessieKlaar => _t('Sessie klaar', 'Session done');
+  String get geschiedenis => _t('Geschiedenis', 'History');
+  String get geenSessies => _t('Nog geen sessies', 'No sessions yet');
+  String get geenSessiesUitleg => _t('Afgeronde sessies verschijnen hier.',
+      'Finished sessions show up here.');
+  String get sessieVerwijderd => _t('Sessie verwijderd', 'Session deleted');
+  String get sessieVerwijderen => _t('Sessie verwijderen', 'Delete session');
+  String get lopend => _t('Loopt nog', 'In progress');
+  String get resultaat => _t('Resultaat', 'Result');
+  String get gemiddeldeRest => _t('Gemiddeld van de hole', 'Average from the hole');
+  String get gemiddeldeAfwijking => _t('Gemiddelde afwijking', 'Average miss');
+  String get trefkans => _t('Raak', 'Hits');
+  String get duurLabel => _t('Duur', 'Duration');
+  String get mishits => _t('Mishits', 'Mishits');
+
+  // ── Progress ────────────────────────────────────────────────────────
+  String get consistentie => _t('Consistentie', 'Consistency');
+  String get sessies30 => _t('Sessies (30 d)', 'Sessions (30 d)');
+  String get slagen30 => _t('Slagen (30 d)', 'Shots (30 d)');
+  String get wekenOpRij => _t('Weken op rij', 'Weeks in a row');
+  String get laatste12Weken => _t('Laatste 12 weken', 'Last 12 weeks');
+  String get eerstAanWerken => _t('Eerst aan werken', 'Work on this first');
+  String get oefenDit => _t('Oefen dit', 'Practise this');
+  String get perDrill => _t('Per drill', 'Per drill');
+  String get alleOpDoel => _t('Alles wat gemeten is zit op doel', 'Everything measured is at goal');
+  String get alleOpDoelUitleg => _t('Blijf oefenen, of probeer een drill die je nog niet deed.',
+      'Keep practising, or try a drill you have not done yet.');
+  String get teWeinigData => _t('Nog te weinig data', 'Not enough data yet');
+  String get teWeinigDataUitleg => _t(
+      'Een drill wordt beoordeeld vanaf ${slagen(12)} (met afstanden waar gevraagd).',
+      'A drill is judged from ${slagen(12)} (with distances where asked).');
+  String get geenData => _t('Nog geen afgeronde sessies', 'No finished sessions yet');
+  String get geenDataUitleg => _t('Rond een sessie af om je voortgang te zien.',
+      'Finish a session to see your progress.');
+  String get opDeBaan => _t('Op de baan', 'On the course');
+  String opDeBaanUitleg(int rondes) => _t(
+      'Strokes gained per ronde, laatste $rondes rondes uit strokes_gained.',
+      'Strokes gained per round, last $rondes rounds from strokes_gained.');
+  String sgCategorie(SgCategory c) => switch (c) {
+        SgCategory.offTee => _t('Afslagen', 'Off the tee'),
+        SgCategory.approach => _t('Benadering', 'Approach'),
+        SgCategory.shortGame => _t('Kort spel', 'Short game'),
+        SgCategory.putting => _t('Putten', 'Putting'),
+      };
+  String get perSessie => _t('Per sessie', 'Per session');
+  String get eenPunt => _t('Na twee sessies verschijnt hier een grafiek.',
+      'A chart appears here after two sessions.');
+
+  String metriek(GoalProgress p) => switch (p.kind) {
+        GoalKind.leave => _t('Gem. ${meters(p.value, green: true)} van de hole',
+            'Avg ${meters(p.value, green: true)} from the hole'),
+        GoalKind.carryError => _t('Gem. ${meters(p.value)} naast', 'Avg ${meters(p.value)} off'),
+        GoalKind.success => _t('${procent(p.value)} raak', '${procent(p.value)} hits'),
+      };
+
+  String doelTekst(GoalProgress p) => switch (p.kind) {
+        GoalKind.leave || GoalKind.carryError => _t(
+            'doel ${meters(p.target, green: p.kind == GoalKind.leave)} of minder',
+            'goal ${meters(p.target, green: p.kind == GoalKind.leave)} or less'),
+        GoalKind.success => _t('doel ${procent(p.target)}', 'goal ${procent(p.target)}'),
+      };
+
+  String trend(Trend t) => switch (t) {
+        Trend.improving => _t('Beter', 'Improving'),
+        Trend.stable => _t('Stabiel', 'Stable'),
+        Trend.declining => _t('Minder', 'Declining'),
+        Trend.insufficient => _t('Nog geen trend', 'No trend yet'),
+      };
+
+  String trendDetail(TrendResult t, {bool green = false}) {
+    final a = t.previous, b = t.recent;
+    if (a == null || b == null) {
+      return t.neverPractised
+          ? _t('Nog niet geoefend', 'Not practised yet')
+          : _t('Twee blokken van 12+ slagen nodig', 'Needs two blocks of 12+ shots');
+    }
+    return t.measured
+        ? '${afstandGetal(a, green: green)} → ${meters(b, green: green)}'
+        : '${procent(a)} → ${procent(b)}';
+  }
+
+  /// Short status when there is no goal verdict yet.
+  String nogTeWeinig(int shots) => shots == 0
+      ? _t('Nog niet geoefend', 'Not practised yet')
+      : _t('${slagen(shots)}, oordeel vanaf 12', '${slagen(shots)}, verdict from 12');
+
+  // ── Drills tab ──────────────────────────────────────────────────────
+  String get nieuweDrill => _t('Nieuwe drill', 'New drill');
+  String get eigenDrill => _t('Eigen drill', 'Own drill');
+  String get drillBewerken => _t('Drill bewerken', 'Edit drill');
+  String get drillVerwijderen => _t('Drill verwijderen?', 'Delete drill?');
+  String get drillVerwijderenUitleg => _t(
+      'Je sessies met deze drill blijven bewaard.',
+      'Your sessions with this drill are kept.');
+  String get naam => _t('Naam', 'Name');
+  String get gebiedLabel => _t('Gebied', 'Area');
+  String get meetwijzeLabel => _t('Meten', 'Measure');
+  String get doelLabel => _t('Doelafstand', 'Target distance');
+  String vanAf({bool green = false}) =>
+      _t('Van (${eenheid(green: green)})', 'From (${eenheid(green: green)})');
+  String totAan({bool green = false}) =>
+      _t('Tot (${eenheid(green: green)})', 'To (${eenheid(green: green)})');
+  String margeLabel({bool green = false}) =>
+      _t('Marge (${eenheid(green: green)})', 'Tolerance (${eenheid(green: green)})');
+  String get aantalSlagen => _t('Slagen per sessie', 'Shots per session');
+  String get naamVerplicht => _t('Geef de drill een naam', 'Give the drill a name');
+  String get ongeldigeDrill => _t(
+      'Controleer de afstanden: "tot" niet kleiner dan "van", marge groter dan 0, 1–200 slagen.',
+      'Check the distances: "to" not below "from", tolerance above 0, 1–200 shots.');
+  String get mijnDoel => _t('Mijn doel', 'My goal');
+  String get standaardDoel => _t('Standaard', 'Default');
+  String doelUitleg(Drill d) => d.isMeasured
+      ? _t('Gemiddelde afstand (${eenheid(green: uitslagOpGreen(d))}) die je wilt halen.',
+          'Average distance (${eenheid(green: uitslagOpGreen(d))}) you want to reach.')
+      : _t('Percentage raak dat je wilt halen.', 'Share of hits you want to reach.');
+  String get ongeldigDoel => _t('Vul een getal groter dan 0 in', 'Enter a number above 0');
+  String get jouwCijfers => _t('Jouw cijfers', 'Your numbers');
+  String get regelKop => _t('Zo werkt het', 'How it works');
+
+  // ── More tab ────────────────────────────────────────────────────────
+  String get mijnTas => _t('Mijn tas', 'My bag');
+  String tasUitleg(int n) => _t(
+      '$n clubs. Zelfde club-codes als strokes_gained; stel de tas in beide apps in.',
+      '$n clubs. Same club codes as strokes_gained; set the bag in both apps.');
+  String get minstensEenClub => _t('Houd minstens één club in je tas', 'Keep at least one club in your bag');
+  String get weergave => _t('Weergave', 'Display');
+  String get eenhedenLabel => _t('Eenheden', 'Units');
+  String get thema => _t('Thema', 'Theme');
+  String get licht => _t('Licht', 'Light');
+  String get donker => _t('Donker', 'Dark');
+  String get systeem => _t('Systeem', 'System');
+  String get taalLabel => _t('Taal', 'Language');
+  String get opslagKop => _t('Opslag en sync', 'Storage and sync');
+  String get lokaal => _t('Alleen op dit apparaat', 'This device only');
+  String get lokaalUitleg => _t('Niets gaat de cloud in.', 'Nothing goes to the cloud.');
+  String get googleCloud => _t('Google-account (cloud)', 'Google account (cloud)');
+  String get googleUitleg => _t(
+      'Sessies worden bewaard in je Google-account en gekoppeld aan strokes_gained.',
+      'Sessions are kept in your Google account and linked to strokes_gained.');
+  String get cloudNietBeschikbaar => _t('Cloud is op dit platform niet beschikbaar.',
+      'Cloud is not available on this platform.');
+  String get nuSynchroniseren => _t('Nu synchroniseren', 'Sync now');
+  String laatsteSync(DateTime? d) => d == null
+      ? _t('Nog niet gesynchroniseerd', 'Not synced yet')
+      : _t('Laatst: ${datum(d)} ${tijd(d)}', 'Last: ${datum(d)} ${tijd(d)}');
+  String get syncKlaar => _t('Gesynchroniseerd', 'Synced');
+  String get syncBezig => _t('Er loopt al een synchronisatie', 'A sync is already running');
+  String get syncMislukt => _t('Synchroniseren mislukt', 'Sync failed');
+  String get opslagNietGewijzigd => _t('Opslag niet gewijzigd', 'Storage not changed');
+  String get over => _t('Over', 'About');
+  String versie(String v) => _t('Versie $v', 'Version $v');
+}

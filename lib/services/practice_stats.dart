@@ -25,11 +25,36 @@ class DrillStats {
 
 enum Trend { improving, stable, declining, insufficient }
 
+class SessionPoint {
+  final DateTime date;
+  final double value;
+  final int shots;
+  const SessionPoint(this.date, this.value, this.shots);
+}
+
 class TrendResult {
   final Trend trend;
   final String detail;
-  const TrendResult(this.trend, this.detail);
+
+  /// The two block values (null when there is no trend). For measured
+  /// drills metres (lower is better), otherwise a share 0..1.
+  final double? previous, recent;
+  final bool measured;
+
+  /// Why there is no trend: true when the drill was never practised.
+  final bool neverPractised;
+
+  const TrendResult(
+    this.trend,
+    this.detail, {
+    this.previous,
+    this.recent,
+    this.measured = false,
+    this.neverPractised = false,
+  });
 }
+
+enum GoalKind { leave, carryError, success }
 
 /// How a drill stands against its own goal. [gap] is 0 at or better than
 /// goal, and grows the further the result is from the goal.
@@ -37,10 +62,18 @@ class GoalProgress {
   final double gap;
   final String metric;
   final String goal;
+  final GoalKind kind;
+
+  /// Current value and goal: metres for leave and carry error, a share
+  /// 0..1 for success.
+  final double value, target;
   const GoalProgress({
     required this.gap,
     required this.metric,
     required this.goal,
+    required this.kind,
+    required this.value,
+    required this.target,
   });
   bool get belowGoal => gap > 0;
 }
@@ -88,8 +121,9 @@ class PracticeStats {
   }
 
   static DrillStats forDrill(Iterable<PracticeSession> all, String drillId) {
-    final sessions =
-        all.where((s) => !s.deleted && s.drill.id == drillId).toList();
+    final sessions = all
+        .where((s) => !s.deleted && s.drill.id == drillId)
+        .toList();
     final shots = sessions.expand((s) => s.shots).toList();
     final drill = sessions.isEmpty ? null : sessions.first.drill;
     final outcomes = shots.where((s) => s.success != null).toList();
@@ -99,7 +133,8 @@ class PracticeStats {
     if (measured.isNotEmpty && drill != null) {
       if (drill.measurement == MeasurementType.carry) {
         error = _mean(
-            measured.map((s) => (s.measuredMeters! - s.targetMeters).abs()));
+          measured.map((s) => (s.measuredMeters! - s.targetMeters).abs()),
+        );
       } else if (drill.measurement == MeasurementType.proximity) {
         leave = _mean(measured.map((s) => s.measuredMeters!));
       }
@@ -112,10 +147,12 @@ class PracticeStats {
       measured: measured.length,
       outcomes: outcomes.length,
       contactErrors: shots
-          .where((s) =>
-              s.contact == Contact.fat ||
-              s.contact == Contact.thin ||
-              s.contact == Contact.heel)
+          .where(
+            (s) =>
+                s.contact == Contact.fat ||
+                s.contact == Contact.thin ||
+                s.contact == Contact.heel,
+          )
           .length,
       successRate: outcomes.isEmpty
           ? null
@@ -137,6 +174,9 @@ class PracticeStats {
         gap: _clamp(leave / goal - 1.0, 0.0, 2.0),
         metric: 'Average leave ${leave.toStringAsFixed(1)} m',
         goal: 'Goal: ${goal.toStringAsFixed(1)} m or less',
+        kind: GoalKind.leave,
+        value: leave,
+        target: goal,
       );
     }
     if (drill.measurement == MeasurementType.carry) {
@@ -147,6 +187,9 @@ class PracticeStats {
         gap: _clamp(error / goal - 1.0, 0.0, 2.0),
         metric: 'Average carry error ${error.toStringAsFixed(1)} m',
         goal: 'Goal: ${goal.toStringAsFixed(1)} m or less',
+        kind: GoalKind.carryError,
+        value: error,
+        target: goal,
       );
     }
     final rate = s.successRate;
@@ -156,6 +199,9 @@ class PracticeStats {
       gap: _clamp((goal - rate) / goal, 0.0, 1.0),
       metric: 'Success ${(rate * 100).round()}%',
       goal: 'Goal: ${(goal * 100).round()}% or more',
+      kind: GoalKind.success,
+      value: rate,
+      target: goal,
     );
   }
 
@@ -183,7 +229,8 @@ class PracticeStats {
     }
     if (drill.measurement == MeasurementType.carry) {
       return _mean(
-          shots.map((s) => (s.measuredMeters! - s.targetMeters).abs()));
+        shots.map((s) => (s.measuredMeters! - s.targetMeters).abs()),
+      );
     }
     return shots.where((s) => s.success == true).length / shots.length;
   }
@@ -192,19 +239,27 @@ class PracticeStats {
   /// it. Each block needs at least [minShots] usable shots, and only
   /// sessions with the same drill settings are compared.
   static TrendResult trendFor(Iterable<PracticeSession> all, String drillId) {
-    final sessions = all
-        .where((s) =>
-            !s.deleted &&
-            s.status == SessionStatus.completed &&
-            s.drill.id == drillId)
-        .toList()
-      ..sort((a, b) => a.updatedAt.compareTo(b.updatedAt));
+    final sessions =
+        all
+            .where(
+              (s) =>
+                  !s.deleted &&
+                  s.status == SessionStatus.completed &&
+                  s.drill.id == drillId,
+            )
+            .toList()
+          ..sort((a, b) => a.updatedAt.compareTo(b.updatedAt));
     if (sessions.isEmpty) {
-      return const TrendResult(Trend.insufficient, 'Not practised yet');
+      return const TrendResult(
+        Trend.insufficient,
+        'Not practised yet',
+        neverPractised: true,
+      );
     }
     final drill = sessions.last.drill;
-    final comparable =
-        sessions.where((s) => _sameSettings(s.drill, drill)).toList();
+    final comparable = sessions
+        .where((s) => _sameSettings(s.drill, drill))
+        .toList();
 
     final recent = <PracticeSession>[];
     final previous = <PracticeSession>[];
@@ -224,7 +279,9 @@ class PracticeStats {
     }
     if (recentCount < minShots || previousCount < minShots) {
       return TrendResult(
-          Trend.insufficient, 'Needs two blocks of $minShots+ shots');
+        Trend.insufficient,
+        'Needs two blocks of $minShots+ shots',
+      );
     }
     final recentValue = _windowValue(recent, drill);
     final previousValue = _windowValue(previous, drill);
@@ -252,6 +309,9 @@ class PracticeStats {
         trend,
         '${previousValue.toStringAsFixed(1)} m \u2192 '
         '${recentValue.toStringAsFixed(1)} m',
+        previous: previousValue,
+        recent: recentValue,
+        measured: true,
       );
     }
 
@@ -269,15 +329,40 @@ class PracticeStats {
       trend,
       '${(previousValue * 100).round()}% \u2192 '
       '${(recentValue * 100).round()}%',
+      previous: previousValue,
+      recent: recentValue,
     );
+  }
+
+  /// One value per finished session, oldest first, for the progress chart:
+  /// average leave or carry error in metres, or success share 0..1.
+  /// Sessions without usable shots are skipped.
+  static List<SessionPoint> sessionPoints(
+    Iterable<PracticeSession> all,
+    String drillId,
+  ) {
+    final sessions =
+        all.where((s) => s.isFinished && s.drill.id == drillId).toList()
+          ..sort((a, b) => a.startedAt.compareTo(b.startedAt));
+    final points = <SessionPoint>[];
+    for (final s in sessions) {
+      final value = _windowValue([s], s.drill);
+      if (value == null) continue;
+      points.add(
+        SessionPoint(s.startedAt, value, _usableShots(s, s.drill).length),
+      );
+    }
+    return points;
   }
 
   // --------------------------------------------------------------- report
 
   /// One report per drill with at least one finished session, ordered by
   /// practice area. Finished sessions only.
-  static List<DrillReport> reports(Iterable<PracticeSession> all,
-      {DateTime? now}) {
+  static List<DrillReport> reports(
+    Iterable<PracticeSession> all, {
+    DateTime? now,
+  }) {
     final today = now ?? DateTime.now().toUtc();
     final completed = all
         .where((s) => !s.deleted && s.status == SessionStatus.completed)
@@ -294,13 +379,17 @@ class PracticeStats {
       final drill = entry.value.drill;
       final stats = forDrill(completed, entry.key);
       final last = stats.lastPractised;
-      result.add(DrillReport(
-        drill: drill,
-        stats: stats,
-        progress: progress(drill, stats),
-        trend: trendFor(completed, entry.key),
-        daysSincePractice: last == null ? null : today.difference(last).inDays,
-      ));
+      result.add(
+        DrillReport(
+          drill: drill,
+          stats: stats,
+          progress: progress(drill, stats),
+          trend: trendFor(completed, entry.key),
+          daysSincePractice: last == null
+              ? null
+              : today.difference(last).inDays,
+        ),
+      );
     }
     result.sort((a, b) {
       final byArea = a.drill.area.index.compareTo(b.drill.area.index);
@@ -324,5 +413,30 @@ class PracticeStats {
       return 'Success: ${(s.successRate! * 100).round()}%';
     }
     return 'Record measured outcomes to see progress';
+  }
+}
+
+/// Average carry per club, from shots in carry drills. Shown under the club
+/// buttons, like the club distances in strokes_gained.
+class ClubCarry {
+  /// Clubs with at least [minShots] measured carries, rounded to whole meters.
+  static Map<String, int> of(
+    Iterable<PracticeSession> sessions, {
+    int minShots = 3,
+  }) {
+    final totals = <String, List<double>>{};
+    for (final s in sessions) {
+      if (s.deleted || s.drill.measurement != MeasurementType.carry) continue;
+      for (final shot in s.shots) {
+        final m = shot.measuredMeters;
+        if (m == null) continue;
+        totals.putIfAbsent(shot.clubId, () => []).add(m);
+      }
+    }
+    return {
+      for (final e in totals.entries)
+        if (e.value.length >= minShots)
+          e.key: (e.value.reduce((a, b) => a + b) / e.value.length).round(),
+    };
   }
 }

@@ -1,0 +1,134 @@
+import 'package:flutter/material.dart';
+
+import '../../app_config.dart';
+import '../../l10n/app_strings.dart';
+import '../../models/drill_goals.dart';
+import '../../services/practice_service.dart';
+import '../../services/practice_stats.dart';
+import '../../theme/app_theme.dart';
+import '../../widgets/common/buttons.dart';
+import '../../widgets/common/card_container.dart';
+import '../history/session_card.dart';
+import '../practice/practice_screen.dart';
+import 'drill_chart.dart';
+import 'progress_screen.dart';
+
+/// One drill over time: where you stand against your goal, the trend, a
+/// chart per session and the sessions themselves.
+class DrillProgress extends StatelessWidget {
+  const DrillProgress({
+    super.key,
+    required this.config,
+    required this.service,
+    required this.drillId,
+    required this.onGestart,
+  });
+
+  final AppConfig config;
+  final PracticeService service;
+  final String drillId;
+  final VoidCallback onGestart;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([config, service]),
+      builder: (context, _) {
+        final d = config.isDonker;
+        final s = config.strings;
+        final alle = service.allSessions;
+        final sessies =
+            service.finished.where((x) => x.drill.id == drillId).toList();
+        final drill = service.drillById(drillId) ??
+            (sessies.isEmpty ? null : sessies.first.drill);
+        if (drill == null) return Scaffold(appBar: AppBar());
+        final stats = PracticeStats.forDrill(sessies, drillId);
+        final p = PracticeStats.progress(drill, stats);
+        final trend = PracticeStats.trendFor(alle, drillId);
+        final punten = PracticeStats.sessionPoints(alle, drillId);
+
+        return Scaffold(
+          appBar: AppBar(title: Text(s.drillNaam(drill))),
+          body: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+            children: [
+              CardContainer(
+                donker: d,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(p == null ? s.nogTeWeinig(stats.shots) : s.metriek(p),
+                        style: TextStyle(
+                            color: AppKleuren.tekst(d),
+                            fontSize: AppMaten.fsTitel,
+                            fontWeight: FontWeight.w800)),
+                    if (p != null)
+                      Text(s.doelTekst(p),
+                          style: TextStyle(
+                              color: p.belowGoal
+                                  ? AppKleuren.gevaar(d)
+                                  : AppKleuren.succes(d),
+                              fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Icon(trendIcoon(trend.trend),
+                            size: 20, color: AppKleuren.tekstZacht(d)),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                              '${s.trend(trend.trend)} · ${s.trendDetail(trend, green: AppStrings.uitslagOpGreen(drill))}',
+                              style:
+                                  TextStyle(color: AppKleuren.tekstZacht(d))),
+                        ),
+                      ],
+                    ),
+                    Text(
+                        '${s.slagen(stats.shots)} · ${s.sessies(stats.sessions)}',
+                        style: TextStyle(
+                            color: AppKleuren.tekstMos(d),
+                            fontSize: AppMaten.fsKlein)),
+                  ],
+                ),
+              ),
+              SectieKop(donker: d, tekst: s.perSessie),
+              CardContainer(
+                donker: d,
+                padding: const EdgeInsets.fromLTRB(8, 16, 16, 8),
+                child: DrillChart(
+                  punten: punten,
+                  meters: drill.isMeasured,
+                  green: AppStrings.uitslagOpGreen(drill),
+                  doel: DrillGoals.goalFor(drill),
+                  donker: d,
+                  s: s,
+                ),
+              ),
+              const SizedBox(height: 16),
+              PrimaryButton(
+                donker: d,
+                breed: true,
+                tekst: s.oefenDit,
+                icoon: Icons.play_arrow_rounded,
+                onPressed: service.busy
+                    ? null
+                    : () async {
+                        final nav = Navigator.of(context);
+                        if (await startDrill(context, config, service, drill)) {
+                          nav.popUntil((r) => r.isFirst);
+                          onGestart();
+                        }
+                      },
+              ),
+              SectieKop(donker: d, tekst: s.alleSessies),
+              for (final sessie in sessies) ...[
+                SessionCard(config: config, service: service, sessie: sessie),
+                const SizedBox(height: 10),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+}

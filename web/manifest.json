@@ -1,11 +1,11 @@
 {
-    "name": "golf_practice",
-    "short_name": "golf_practice",
+    "name": "Shot Wizard",
+    "short_name": "Shot Wizard",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#111111",
+    "theme_color": "#7650C8",
+    "description": "Golf practice tracker: drills, measured shots and progress.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
