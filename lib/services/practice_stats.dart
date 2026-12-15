@@ -25,11 +25,33 @@ class DrillStats {
 
 enum Trend { improving, stable, declining, insufficient }
 
+class SessionPoint {
+  final DateTime date;
+  final double value;
+  final int shots;
+  const SessionPoint(this.date, this.value, this.shots);
+}
+
 class TrendResult {
   final Trend trend;
   final String detail;
-  const TrendResult(this.trend, this.detail);
+
+  /// The two block values (null when there is no trend). For measured
+  /// drills metres (lower is better), otherwise a share 0..1.
+  final double? previous, recent;
+  final bool measured;
+
+  /// Why there is no trend: true when the drill was never practised.
+  final bool neverPractised;
+
+  const TrendResult(this.trend, this.detail,
+      {this.previous,
+      this.recent,
+      this.measured = false,
+      this.neverPractised = false});
 }
+
+enum GoalKind { leave, carryError, success }
 
 /// How a drill stands against its own goal. [gap] is 0 at or better than
 /// goal, and grows the further the result is from the goal.
@@ -37,10 +59,18 @@ class GoalProgress {
   final double gap;
   final String metric;
   final String goal;
+  final GoalKind kind;
+
+  /// Current value and goal: metres for leave and carry error, a share
+  /// 0..1 for success.
+  final double value, target;
   const GoalProgress({
     required this.gap,
     required this.metric,
     required this.goal,
+    required this.kind,
+    required this.value,
+    required this.target,
   });
   bool get belowGoal => gap > 0;
 }
@@ -137,6 +167,9 @@ class PracticeStats {
         gap: _clamp(leave / goal - 1.0, 0.0, 2.0),
         metric: 'Average leave ${leave.toStringAsFixed(1)} m',
         goal: 'Goal: ${goal.toStringAsFixed(1)} m or less',
+        kind: GoalKind.leave,
+        value: leave,
+        target: goal,
       );
     }
     if (drill.measurement == MeasurementType.carry) {
@@ -147,6 +180,9 @@ class PracticeStats {
         gap: _clamp(error / goal - 1.0, 0.0, 2.0),
         metric: 'Average carry error ${error.toStringAsFixed(1)} m',
         goal: 'Goal: ${goal.toStringAsFixed(1)} m or less',
+        kind: GoalKind.carryError,
+        value: error,
+        target: goal,
       );
     }
     final rate = s.successRate;
@@ -156,6 +192,9 @@ class PracticeStats {
       gap: _clamp((goal - rate) / goal, 0.0, 1.0),
       metric: 'Success ${(rate * 100).round()}%',
       goal: 'Goal: ${(goal * 100).round()}% or more',
+      kind: GoalKind.success,
+      value: rate,
+      target: goal,
     );
   }
 
@@ -200,7 +239,8 @@ class PracticeStats {
         .toList()
       ..sort((a, b) => a.updatedAt.compareTo(b.updatedAt));
     if (sessions.isEmpty) {
-      return const TrendResult(Trend.insufficient, 'Not practised yet');
+      return const TrendResult(Trend.insufficient, 'Not practised yet',
+          neverPractised: true);
     }
     final drill = sessions.last.drill;
     final comparable =
@@ -252,6 +292,9 @@ class PracticeStats {
         trend,
         '${previousValue.toStringAsFixed(1)} m \u2192 '
         '${recentValue.toStringAsFixed(1)} m',
+        previous: previousValue,
+        recent: recentValue,
+        measured: true,
       );
     }
 
@@ -269,7 +312,27 @@ class PracticeStats {
       trend,
       '${(previousValue * 100).round()}% \u2192 '
       '${(recentValue * 100).round()}%',
+      previous: previousValue,
+      recent: recentValue,
     );
+  }
+
+  /// One value per finished session, oldest first, for the progress chart:
+  /// average leave or carry error in metres, or success share 0..1.
+  /// Sessions without usable shots are skipped.
+  static List<SessionPoint> sessionPoints(
+      Iterable<PracticeSession> all, String drillId) {
+    final sessions = all
+        .where((s) => s.isFinished && s.drill.id == drillId)
+        .toList()
+      ..sort((a, b) => a.startedAt.compareTo(b.startedAt));
+    final points = <SessionPoint>[];
+    for (final s in sessions) {
+      final value = _windowValue([s], s.drill);
+      if (value == null) continue;
+      points.add(SessionPoint(s.startedAt, value, _usableShots(s, s.drill).length));
+    }
+    return points;
   }
 
   // --------------------------------------------------------------- report

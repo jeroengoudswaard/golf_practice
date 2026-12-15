@@ -1,55 +1,253 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:golf_practice/app.dart';
+import 'package:golf_practice/models/drill_catalog.dart';
+import 'package:golf_practice/models/drill_goals.dart';
+import 'package:golf_practice/services/practice_service.dart';
+import 'package:golf_practice/storage/memory_backend.dart';
+import 'package:golf_practice/storage/practice_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:golf_practice/main.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  late PracticeService service;
+
   setUp(() {
-    // Simulate a fresh installation.
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      'shot_wizard_taal': 'nederlands',
+      'shot_wizard_modus': 'licht',
+    });
+    DrillGoals.custom.clear();
   });
 
-  testWidgets(
-    'Shot Wizard shows storage choice on first launch',
-    (WidgetTester tester) async {
-      await tester.pumpWidget(const ShotWizardApp());
+  /// Runs a service call from a widget test. Awaiting it directly would
+  /// hang: the fake test clock only moves while frames are pumped.
+  Future<T> doe<T>(WidgetTester tester, Future<T> future) async {
+    late T result;
+    var klaar = false;
+    future.then((v) {
+      result = v;
+      klaar = true;
+    });
+    for (var i = 0; i < 200 && !klaar; i++) {
+      await tester.pump(const Duration(milliseconds: 10));
+    }
+    expect(klaar, isTrue, reason: 'service call did not finish');
+    await tester.pumpAndSettle();
+    return result;
+  }
 
-      // Allow the asynchronous storage preference lookup to finish.
-      await tester.pumpAndSettle();
+  Future<void> pump(WidgetTester tester, {Size size = const Size(400, 860)}) async {
+    tester.view.physicalSize = size * 3;
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    // Created inside the test: its futures must live in the test's fake
+    // async zone, or awaiting them from the test hangs.
+    service = PracticeService(
+      repository: PracticeRepository(MemoryBackend()),
+      random: Random(1),
+    );
+    await tester.pumpWidget(ShotWizardApp(service: service));
+    await tester.pumpAndSettle();
+  }
 
-      // Verify the first-launch screen.
-      expect(
-        find.text('Where should your practice be saved?'),
-        findsOneWidget,
-      );
+  testWidgets('starts on Oefenen with four tabs and one Start button',
+      (tester) async {
+    await pump(tester);
+    expect(find.byType(NavigationBar), findsOneWidget);
+    for (final tab in ['Oefenen', 'Drills', 'Progress', 'Meer']) {
+      expect(find.text(tab), findsWidgets);
+    }
+    expect(find.text('VOLGENDE OEFENING'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Start'), findsOneWidget);
+  });
 
-      expect(find.text('Local only'), findsOneWidget);
-      expect(find.text('Google cloud'), findsOneWidget);
+  testWidgets('a wide screen uses a side rail', (tester) async {
+    await pump(tester, size: const Size(1000, 700));
+    expect(find.byType(NavigationRail), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+  });
 
-      // Settings must be available.
-      expect(
-        find.byIcon(Icons.settings_outlined),
-        findsOneWidget,
-      );
-    },
-  );
+  testWidgets('session: full screen, invalid distance refused, shot saved',
+      (tester) async {
+    await pump(tester);
+    await doe(tester, service.start(DrillCatalog.byId('chip_25m')));
+    await tester.pumpAndSettle();
 
-  testWidgets(
-    'Shot Wizard can close without Firebase initialization',
-    (WidgetTester tester) async {
-      await tester.pumpWidget(const ShotWizardApp());
+    // Full screen: no tab bar while practising.
+    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.text('25 m'), findsOneWidget);
+    expect(find.text('Slag 1 van 20'), findsOneWidget);
 
-      await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('afstand')), 'abc');
+    await tester.tap(find.widgetWithText(FilledButton, 'Opslaan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Vul een afstand in tussen 0 en 500 m'), findsOneWidget);
+    expect(service.active!.shots, isEmpty);
 
-      // Remove the application from the widget tree.
-      await tester.pumpWidget(const SizedBox.shrink());
+    await tester.enterText(find.byKey(const Key('afstand')), '2,5');
+    await tester.tap(find.widgetWithText(FilledButton, 'Opslaan'));
+    await tester.pumpAndSettle();
+    expect(service.active!.shots.single.measuredMeters, 2.5);
+    expect(find.text('Slag 2 van 20'), findsOneWidget);
+    expect(find.text('2,5 m'), findsWidgets);
+  });
 
-      await tester.pumpAndSettle();
+  testWidgets('Hit/Miss drill shows no tolerance but the rule', (tester) async {
+    await pump(tester);
+    await doe(tester, service.start(DrillCatalog.byId('putt_pressure')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('±'), findsNothing);
+    expect(find.text('Tik Erin of Mis na elke putt.'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Erin'));
+    await tester.pumpAndSettle();
+    expect(service.active!.shots.single.success, isTrue);
+  });
 
-      // Disposing the app must not initialize Firebase.
-      expect(tester.takeException(), isNull);
-    },
-  );
+  testWidgets('a shot can be deleted and the delete undone', (tester) async {
+    await pump(tester);
+    await doe(tester, service.start(DrillCatalog.byId('driver_corridor')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Raak'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.edit_outlined));
+    await tester.pumpAndSettle();
+    expect(find.text('Slag wijzigen 1'), findsOneWidget);
+    await tester.tap(find.text('Verwijderen'));
+    await tester.pumpAndSettle();
+    expect(service.active!.shots, isEmpty);
+    expect(find.text('Slag verwijderd'), findsOneWidget);
+    await tester.tap(find.text('Ongedaan maken'));
+    await tester.pumpAndSettle();
+    expect(service.active!.shots.length, 1);
+  });
+
+  testWidgets('finish shows the summary; Klaar returns to the start screen',
+      (tester) async {
+    await pump(tester);
+    await doe(tester, service.start(DrillCatalog.byId('driver_corridor')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Raak'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.more_vert));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Afronden'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sessie klaar'), findsOneWidget);
+    expect(find.text('1/1'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Klaar'));
+    await tester.pumpAndSettle();
+    expect(find.text('VOLGENDE OEFENING'), findsOneWidget);
+    expect(find.text('RECENTE SESSIES'), findsOneWidget);
+  });
+
+  testWidgets('abandon asks first and keeps nothing', (tester) async {
+    await pump(tester);
+    await doe(tester, service.start(DrillCatalog.byId('driver_corridor')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.more_vert));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sessie afbreken'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sessie afbreken?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Sessie afbreken'));
+    await tester.pumpAndSettle();
+    expect(service.active, isNull);
+    expect(service.sessions, isEmpty);
+  });
+
+  testWidgets('language and theme switch in Meer', (tester) async {
+    await pump(tester);
+    await tester.tap(find.text('Meer'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('English'));
+    await tester.pumpAndSettle();
+    expect(find.text('More'), findsWidgets);
+    expect(find.text('Practice'), findsOneWidget);
+    await tester.tap(find.text('Dark'));
+    await tester.pumpAndSettle();
+    final scaffold = tester.widget<MaterialApp>(find.byType(MaterialApp));
+    expect(scaffold.theme!.brightness, Brightness.dark);
+  });
+
+  testWidgets('Drills: filter, detail and own goal', (tester) async {
+    await pump(tester);
+    await tester.tap(find.text('Drills').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Putten'));
+    await tester.pumpAndSettle();
+    expect(find.text('Wedge-ladder'), findsNothing);
+    await tester.tap(find.text('Korte putts onder druk'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tik Erin of Mis na elke putt.'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '60');
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Opslaan'));
+    await tester.pumpAndSettle();
+    expect(DrillGoals.successGoal('putt_pressure'), 0.6);
+    expect(find.text('Standaard'), findsOneWidget);
+  });
+
+  testWidgets('Drills: an own drill can be created', (tester) async {
+    await pump(tester);
+    await tester.tap(find.text('Drills').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Nieuwe drill'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+        find.widgetWithText(TextField, 'Naam'), 'Bunker 15 m');
+    await tester.tap(find.widgetWithText(FilledButton, 'Opslaan'));
+    await tester.pumpAndSettle();
+    expect(service.customDrills.single.name, 'Bunker 15 m');
+    await tester.scrollUntilVisible(find.text('Bunker 15 m'), 300,
+        scrollable: find.byType(Scrollable).first);
+    expect(find.text('Bunker 15 m'), findsOneWidget);
+    expect(find.text('Eigen drill'), findsOneWidget);
+  });
+
+  testWidgets('Progress is empty until a session is finished',
+      (tester) async {
+    await pump(tester);
+    await tester.tap(find.text('Progress').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Nog geen afgeronde sessies'), findsOneWidget);
+
+    await doe(tester, service.start(DrillCatalog.byId('driver_corridor')));
+    for (var i = 0; i < 12; i++) {
+      await doe(tester, service.recordShot(hit: i.isEven));
+    }
+    await doe(tester, service.finish());
+    await tester.pumpAndSettle();
+    expect(find.text('CONSISTENTIE'), findsOneWidget);
+    expect(find.text('50% raak'), findsOneWidget);
+    expect(find.text('Onder je doel'), findsNothing);
+  });
+
+  testWidgets('bag: the last club cannot be removed', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'shot_wizard_taal': 'nederlands',
+      'club_bag_v1': <String>['D'],
+    });
+    await pump(tester);
+    await tester.tap(find.text('Meer'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mijn tas'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilterChip, 'Driver'));
+    await tester.pumpAndSettle();
+    expect(find.text('Houd minstens één club in je tas'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilterChip, '5-hout'));
+    await tester.pumpAndSettle();
+    expect(service.bag, ['D', '5W']);
+  });
+
+  testWidgets('without Firebase the cloud option is disabled', (tester) async {
+    await pump(tester);
+    await tester.tap(find.text('Meer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cloud is op dit platform niet beschikbaar.'),
+        findsOneWidget);
+  });
 }
