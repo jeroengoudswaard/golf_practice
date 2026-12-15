@@ -13,7 +13,8 @@ IconData gebiedIcoon(PracticeArea a) => switch (a) {
       PracticeArea.putting => Icons.adjust,
     };
 
-/// Area icon in a soft accent circle, fixed width so names line up.
+/// Area icon in a quiet grey tile, fixed width so names line up. Purple is
+/// kept for things you can act on.
 class DrillIcoon extends StatelessWidget {
   const DrillIcoon({super.key, required this.area, required this.donker});
 
@@ -22,12 +23,12 @@ class DrillIcoon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final kleur = AppKleuren.accent(donker);
+    final kleur = AppKleuren.tekstZacht(donker);
     return Container(
       width: 40,
       height: 40,
       decoration: BoxDecoration(
-        color: kleur.withValues(alpha: 0.14),
+        color: AppKleuren.kaart2(donker),
         borderRadius: BorderRadius.circular(AppMaten.radiusMiddel),
       ),
       child: Icon(gebiedIcoon(area), size: 22, color: kleur),

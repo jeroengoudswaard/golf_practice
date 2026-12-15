@@ -10,6 +10,7 @@ import '../models/club.dart';
 import '../models/drill.dart';
 import '../models/drill_catalog.dart';
 import '../models/practice_session.dart';
+import 'units.dart';
 import '../models/practice_shot.dart';
 import '../storage/practice_repository.dart';
 import 'club_bag.dart';
@@ -63,6 +64,9 @@ class PracticeService extends ChangeNotifier {
   String club = 'GW';
   Contact? contact;
   List<Drill> customDrills = [];
+
+  /// Own distances for built-in drills with a fixed target.
+  Map<String, double> fixedDistances = {};
   SgProfile? sg;
   DateTime? lastSync;
   List<PracticeRecommendation>? _recs;
@@ -91,7 +95,46 @@ class PracticeService extends ChangeNotifier {
     return null;
   }
 
-  List<Drill> get drills => [...DrillCatalog.drills, ...customDrills];
+  /// Yards mode: the built-in drills get round numbers in yards and feet.
+  bool get yards => _yards;
+  bool _yards = false;
+  set yards(bool v) {
+    if (v == _yards) return;
+    _yards = v;
+    notifyListeners();
+  }
+
+  List<Drill> get drills => [
+        for (final d in DrillCatalog.drills) _metEigenAfstand(d),
+        ...customDrills,
+      ];
+
+  Drill _metEigenAfstand(Drill d) {
+    final basis = _yards ? Units.inYards(d) : d;
+    final m = fixedDistances[d.id];
+    if (m == null || d.mode != TargetMode.fixed) return basis;
+    return basis.copyWith(minDistance: m, maxDistance: m);
+  }
+
+  /// Built-in drills with a fixed target can get their own distance.
+  static bool canSetDistance(Drill d) =>
+      !d.isCustom && d.mode == TargetMode.fixed;
+
+  /// [meters] null brings back the standard distance.
+  Future<void> setFixedDistance(String drillId, double? meters) async {
+    if (meters != null && (!meters.isFinite || meters <= 0 || meters > 500)) {
+      throw ArgumentError('Distance out of range');
+    }
+    final next = Map<String, double>.of(fixedDistances);
+    if (meters == null) {
+      next.remove(drillId);
+    } else {
+      next[drillId] = meters;
+    }
+    await DistanceStore.save(next);
+    fixedDistances = next;
+    notifyListeners();
+  }
 
   Drill? drillById(String id) {
     for (final d in drills) {
@@ -118,6 +161,7 @@ class PracticeService extends ChangeNotifier {
       bag = await ClubBagService.load();
       customDrills = await CustomDrillStore.load();
       await GoalStore.load();
+      fixedDistances = await DistanceStore.load();
       await _loadCaches();
       await _reload();
       await _finishStrayRuns();

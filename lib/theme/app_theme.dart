@@ -77,6 +77,7 @@ class AppMaten {
   static const double fsGroot = 16;
   static const double fsHero = 18;
   static const double fsTitel = 22;
+  static const double fsTabTitel = 28;
   static const double fsDoel = 64;
 }
 
@@ -132,9 +133,10 @@ ThemeData bouwThema(bool donker) {
       elevation: 0,
       scrolledUnderElevation: 0,
       centerTitle: false,
+      // Pages you open: a calm 18 px title. The tabs use tabAppBar (28 px).
       titleTextStyle: TextStyle(
         color: AppKleuren.tekst(donker),
-        fontSize: AppMaten.fsTitel,
+        fontSize: AppMaten.fsHero,
         fontWeight: FontWeight.w700,
       ),
     ),

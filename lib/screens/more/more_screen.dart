@@ -6,9 +6,9 @@ import '../../l10n/app_strings.dart';
 import '../../services/practice_service.dart';
 import '../../services/storage_choice.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/common/tab_app_bar.dart';
 import '../../widgets/common/card_container.dart';
 import '../../widgets/common/dialogs.dart';
-import '../history/history_screen.dart';
 import 'bag_screen.dart';
 
 /// Tab 4: bag, display, storage and sync, about. One place for settings.
@@ -78,7 +78,7 @@ class MoreScreen extends StatelessWidget {
         );
 
     return Scaffold(
-      appBar: AppBar(title: Text(s.tabMeer)),
+      appBar: tabAppBar(s.tabMeer),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
         children: [
@@ -93,16 +93,6 @@ class MoreScreen extends StatelessWidget {
                       MaterialPageRoute<void>(
                           builder: (_) =>
                               BagScreen(config: config, service: service)),
-                    )),
-            _rij(d,
-                icoon: Icons.history,
-                titel: s.geschiedenis,
-                rechts: Icon(Icons.chevron_right, color: AppKleuren.tekstMos(d)),
-                onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute<void>(
-                          builder: (_) =>
-                              HistoryScreen(config: config, service: service)),
                     )),
           ]),
           SectieKop(donker: d, tekst: s.weergave),

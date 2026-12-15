@@ -12,6 +12,7 @@ import '../../services/shot_logic.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common/buttons.dart';
 import '../../widgets/common/dialogs.dart';
+import '../../widgets/common/tikbaar.dart';
 import '../../widgets/club_strip.dart';
 import '../../widgets/leave_buttons.dart';
 
@@ -285,16 +286,45 @@ class ContactKeuze extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = config.strings;
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
+    final d = config.isDonker;
+    // One row of equal buttons, in the same style as the club strip.
+    return Row(
       children: [
         for (final c in Contact.values)
-          ChoiceChip(
-            label: Text(s.contact(c)),
-            selected: waarde == c,
-            showCheckmark: false,
-            onSelected: (_) => onChanged(waarde == c ? null : c),
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(right: c == Contact.values.last ? 0 : 6),
+              child: Tikbaar(
+                key: Key('contact_${c.name}'),
+                label: s.contact(c),
+                onTap: () => onChanged(waarde == c ? null : c),
+                minSize: const Size(0, 40),
+                child: Container(
+                  height: 40,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: waarde == c
+                        ? AppKleuren.accent(d).withValues(alpha: 0.18)
+                        : AppKleuren.kaart2(d),
+                    borderRadius: BorderRadius.circular(9),
+                    border: Border.all(
+                        color: waarde == c
+                            ? AppKleuren.accent(d)
+                            : AppKleuren.kaartRand(d)),
+                  ),
+                  child: Text(s.contact(c),
+                      maxLines: 1,
+                      overflow: TextOverflow.fade,
+                      softWrap: false,
+                      style: TextStyle(
+                          color: waarde == c
+                              ? AppKleuren.accent(d)
+                              : AppKleuren.tekst(d),
+                          fontSize: AppMaten.fsBasis,
+                          fontWeight: FontWeight.w600)),
+                ),
+              ),
+            ),
           ),
       ],
     );

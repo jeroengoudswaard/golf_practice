@@ -48,10 +48,16 @@ class DrillProgress extends StatelessWidget {
         final punten = PracticeStats.sessionPoints(alle, drillId);
 
         return Scaffold(
-          appBar: AppBar(title: Text(s.drillNaam(drill))),
+          appBar: AppBar(title: Text(s.tabProgress)),
           body: ListView(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
             children: [
+              Text(s.drillNaam(drill),
+                  style: TextStyle(
+                      color: AppKleuren.tekst(d),
+                      fontSize: AppMaten.fsTitel,
+                      fontWeight: FontWeight.w800)),
+              const SizedBox(height: 12),
               CardContainer(
                 donker: d,
                 child: Column(

@@ -6,10 +6,10 @@ import '../../services/practice_service.dart';
 import '../../services/practice_stats.dart';
 import '../../services/sg_profile.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/common/tab_app_bar.dart';
 import '../../widgets/common/buttons.dart';
 import '../../widgets/common/card_container.dart';
 import '../../widgets/drill_icon.dart';
-import '../history/history_screen.dart';
 import '../practice/practice_screen.dart';
 import 'consistentie_kaart.dart';
 import 'drill_progress.dart';
@@ -37,21 +37,7 @@ class ProgressScreen extends StatelessWidget {
     final reports = PracticeStats.reports(sessies);
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(s.tabProgress),
-        actions: [
-          IconButton(
-            tooltip: s.geschiedenis,
-            icon: const Icon(Icons.history),
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute<void>(
-                  builder: (_) =>
-                      HistoryScreen(config: config, service: service)),
-            ),
-          ),
-        ],
-      ),
+      appBar: tabAppBar(s.tabProgress),
       body: reports.isEmpty
           ? ListView(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
@@ -230,8 +216,10 @@ class _DrillRij extends StatelessWidget {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(trendIcoon(report.trend.trend),
-              size: 20, color: AppKleuren.tekstZacht(d)),
+          // Only a real trend gets an icon; "no trend yet" stays quiet.
+          if (report.trend.trend != Trend.insufficient)
+            Icon(trendIcoon(report.trend.trend),
+                size: 20, color: AppKleuren.tekstZacht(d)),
           Icon(Icons.chevron_right, color: AppKleuren.tekstMos(d)),
         ],
       ),

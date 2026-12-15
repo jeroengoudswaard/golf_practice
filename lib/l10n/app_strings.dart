@@ -160,10 +160,10 @@ class AppStrings {
     'irons_random': ('IJzers op wisselende lengte', 'Irons random length'),
     'wedge_random': ('Wedges op wisselende lengte', 'Wedges random length'),
     'wedge_ladder': ('Wedge-ladder', 'Wedge ladder'),
-    'wedge_three': ('Wedge op {70}', 'Wedge to {70}'),
-    'chip_25m': ('Chippen vanaf {25}', 'Chip from {25}'),
+    'wedge_three': ('Wedge naar vaste afstand', 'Wedge to a fixed distance'),
+    'chip_25m': ('Chippen vanaf vaste afstand', 'Chip from a fixed distance'),
     'chip_landing': ('Chippen op landingsplek', 'Chip to a landing spot'),
-    'chip_slope': ('Chippen op een helling', 'Chip on a slope'),
+    'chip_slope': ('Chippen naar een hellende green', 'Chip to a sloping green'),
     'putt_lag': ('Lange putts', 'Lag putts'),
     'putt_pressure': ('Korte putts onder druk', 'Pressure putts'),
     'putt_random': ('Putts op wisselende lengte', 'Random putts'),
@@ -172,15 +172,62 @@ class AppStrings {
   String drillNaam(Drill d) {
     if (d.name != null) return d.name!;
     final n = _drillNamen[d.id];
-    if (n != null) {
-      // "{70}" is a distance in meters, shown in the chosen unit.
-      return (nl ? n.$1 : n.$2).replaceAllMapped(
-          RegExp(r'\{(\d+)\}'), (m) => meters(double.parse(m[1]!)));
-    }
+    if (n != null) return nl ? n.$1 : n.$2;
     return d.id.replaceAll('_', ' ');
   }
 
   bool heeftNaam(String id) => _drillNamen.containsKey(id);
+
+  static const _uitleg = <String, (String, String)>{
+    'driver_corridor': ('Kies een doel op de range en denk er een fairway omheen. Sla elke bal op dezelfde lijn.',
+        'Pick a target on the range and imagine a fairway around it. Hit every ball on the same line.'),
+    'driver_random': ('Elke slag een andere doelafstand, zoals op de baan. Denk een fairway rond elk doel.',
+        'A different target distance every shot, like on the course. Imagine a fairway around each target.'),
+    'driver_start_line': ('Leg een club of stok neer als startlijn. Raak = de bal start op die lijn.',
+        'Lay down a club or stick as a start line. Hit = the ball starts on that line.'),
+    'woods_corridor': ('Hout of hybride naar een wisselend doel, met een fairway eromheen.',
+        'Wood or hybrid to a changing target, with a fairway around it.'),
+    'woods_carry': ('Hout of hybride op een ladder: de doelafstand loopt op en weer af. Vul de carry in.',
+        'Wood or hybrid on a ladder: the target goes up and back down. Enter the carry.'),
+    'woods_target': ('Eén vast doel met hout of hybride. Raak = binnen de marge van het doel.',
+        'One fixed target with a wood or hybrid. Hit = within the tolerance of the target.'),
+    'irons_carry': ('Lange ijzers op een ladder: de doelafstand loopt op en weer af. Vul de carry in.',
+        'Long irons on a ladder: the target goes up and back down. Enter the carry.'),
+    'irons_gate': ('Zet twee markeringen neer als poort op je doellijn. Raak = de bal gaat door de poort.',
+        'Put down two markers as a gate on your target line. Hit = the ball goes through the gate.'),
+    'irons_random': ('Lange ijzers naar een wisselend doel. Vul de carry in.',
+        'Long irons to a changing target. Enter the carry.'),
+    'wedge_random': ('Wedges naar een wisselend doel, van kort tot vol. Vul de carry in.',
+        'Wedges to a changing target, from short to full. Enter the carry.'),
+    'wedge_ladder': ('Wedges op een ladder: van kort naar vol en weer terug. Vul de carry in.',
+        'Wedges on a ladder: from short to full and back. Enter the carry.'),
+    'wedge_three': ('Kies één afstand en sla elke wedge daarheen. De afstand stel je hieronder in.',
+        'Pick one distance and hit every wedge to it. Set the distance below.'),
+    'chip_25m': ('Chip steeds vanaf dezelfde plek naar dezelfde hole. Tik aan hoe ver de bal van de hole stopt.',
+        'Chip from the same spot to the same hole every time. Tap how far from the hole the ball stops.'),
+    'chip_landing': ('Chip naar wisselende holes. Kies eerst waar de bal moet landen; tik daarna aan hoe ver hij van de hole stopt.',
+        'Chip to changing holes. First pick where the ball should land; then tap how far from the hole it stops.'),
+    'chip_slope': ('Kies een hole op een helling van de green, bergop of bergaf. Chip ernaartoe en tik aan hoe ver de bal van de hole stopt.',
+        'Pick a hole on a slope of the green, uphill or downhill. Chip to it and tap how far from the hole the ball stops.'),
+    'putt_lag': ('Lange putts, steeds iets langer en dan weer korter. Tik aan hoe ver de bal van de hole stopt.',
+        'Long putts, a bit longer each time and then shorter again. Tap how far from the hole the ball stops.'),
+    'putt_pressure': ('Korte putts die erin moeten, elke keer vanaf een andere plek rond de hole.',
+        'Short putts you must hole, from a different spot around the hole each time.'),
+    'putt_random': ('Putts vanaf wisselende afstand. Tik aan hoe ver de bal van de hole stopt.',
+        'Putts from changing distances. Tap how far from the hole the ball stops.'),
+  };
+
+  /// What you set up and do, in one or two sentences. Null for own drills.
+  String? drillUitleg(Drill d) {
+    final u = _uitleg[d.id];
+    return u == null ? null : (nl ? u.$1 : u.$2);
+  }
+
+  String get vasteAfstand => _t('Afstand', 'Distance');
+  String get standaardAfstand => _t('Standaard', 'Default');
+  String vasteAfstandUitleg(Drill d) => _t(
+      'De afstand naar je doel (${eenheid(green: doelOpGreen(d))}).',
+      'The distance to your target (${eenheid(green: doelOpGreen(d))}).');
 
   String meetwijze(MeasurementType m) => switch (m) {
         MeasurementType.carry => 'Carry',
