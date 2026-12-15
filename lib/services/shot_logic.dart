@@ -63,6 +63,9 @@ class LeaveButtons {
   static const values = <double>[0, 0.5, 1, 1.5, 2, 3, 4, 5];
   static const plus = 5.0;
 
+  /// The same buttons in feet, for yards mode (as in strokes_gained).
+  static const feet = <double>[0, 1, 2, 3, 5, 8, 12, 16];
+
   /// Only for proximity drills whose goal fits inside the buttons, so the
   /// 5+ button is always outside the goal. Other drills keep the text field.
   static bool appliesTo(Drill drill) =>

@@ -23,8 +23,14 @@ class LeaveButtonsGrid extends StatelessWidget {
   /// Highlighted value (when editing a shot).
   final double? gekozen;
 
+  // In yards mode the buttons are in feet; the value passed on is meters.
+  List<double> get _waarden =>
+      strings.yards ? LeaveButtons.feet : LeaveButtons.values;
+
   String _label(double v) =>
-      v >= LeaveButtons.plus ? '${strings.getal(v)}+' : strings.getal(v);
+      v == _waarden.last ? '${strings.getal(v)}+' : strings.getal(v);
+
+  double _naarMeters(double v) => strings.naarMeters(v, green: true);
 
   @override
   Widget build(BuildContext context) {
@@ -39,10 +45,10 @@ class LeaveButtonsGrid extends StatelessWidget {
           child: Semantics(
             button: true,
             selected: aan,
-            label: '${_label(v)} m',
+            label: '${_label(v)} ${strings.eenheid(green: true)}',
             child: Tikbaar(
-              key: Key('rest_$v'),
-              onTap: onKies == null ? null : () => onKies!(v),
+              key: Key(strings.yards ? 'rest_ft_$v' : 'rest_$v'),
+              onTap: onKies == null ? null : () => onKies!(_naarMeters(v)),
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 120),
                 height: 52,
@@ -69,7 +75,7 @@ class LeaveButtonsGrid extends StatelessWidget {
       );
     }
 
-    const w = LeaveButtons.values;
+    final w = _waarden;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [

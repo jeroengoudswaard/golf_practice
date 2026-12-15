@@ -153,7 +153,7 @@ class _Cijfers extends StatelessWidget {
     final s = config.strings;
     final tegels = <(String, String)>[
       if (sum.averageLeave != null)
-        (s.gemiddeldeRest, s.meters(sum.averageLeave!))
+        (s.gemiddeldeRest, s.meters(sum.averageLeave!, green: true))
       else if (sum.averageMiss != null)
         (s.gemiddeldeAfwijking, s.meters(sum.averageMiss!)),
       (s.trefkans, sum.shots == 0 ? '–' : '${sum.hits}/${sum.shots}'),

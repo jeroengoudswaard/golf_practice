@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../app_config.dart';
+import '../../l10n/app_strings.dart';
 import '../../models/club.dart';
 import '../../models/drill.dart';
 import '../../models/practice_session.dart';
@@ -77,7 +78,10 @@ class _SlagSheetState extends State<_SlagSheet> {
   late final TextEditingController _afstand = TextEditingController(
     text: widget.slag.measuredMeters == null
         ? ''
-        : widget.config.strings.getal(widget.slag.measuredMeters!),
+        : LeaveButtons.appliesTo(widget.sessie.drill)
+            // Buttons work in meters; the text field in the display unit.
+            ? '${widget.slag.measuredMeters!}'
+            : widget.config.strings.afstandGetal(widget.slag.measuredMeters!),
   );
   late bool _raak = widget.slag.success ?? true;
   late Contact? _contact = widget.slag.contact;
@@ -100,7 +104,11 @@ class _SlagSheetState extends State<_SlagSheet> {
     final uitkomst = await widget.service.editShot(
       widget.sessie.id,
       widget.slag.id,
-      measured: drill.isMeasured ? _afstand.text : null,
+      measured: !drill.isMeasured
+          ? null
+          : LeaveButtons.appliesTo(drill)
+              ? _afstand.text
+              : widget.config.strings.invoerNaarMeters(_afstand.text),
       hit: drill.isMeasured ? null : _raak,
       contact: _contact,
       clearContact: _contact == null,
@@ -146,7 +154,8 @@ class _SlagSheetState extends State<_SlagSheet> {
               ),
             ),
             Text(
-              '${s.doel}: ${s.meters(widget.slag.targetMeters)}',
+              '${s.doel}: ${s.meters(widget.slag.targetMeters,
+                  green: AppStrings.doelOpGreen(drill))}',
               style: TextStyle(color: AppKleuren.tekstZacht(d)),
             ),
             const SizedBox(height: 16),

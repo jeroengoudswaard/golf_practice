@@ -18,7 +18,11 @@ class DrillChart extends StatelessWidget {
     required this.doel,
     required this.donker,
     required this.s,
+    this.green = false,
   });
+
+  /// Distances on the green: feet in yards mode.
+  final bool green;
 
   final List<SessionPoint> punten;
 
@@ -29,7 +33,7 @@ class DrillChart extends StatelessWidget {
   final AppStrings s;
 
   double _y(double v) => meters ? v : v * 100;
-  String _label(double y) => meters ? s.meters(y) : '${y.round()}%';
+  String _label(double y) => meters ? s.meters(y, green: green) : '${y.round()}%';
 
   @override
   Widget build(BuildContext context) {

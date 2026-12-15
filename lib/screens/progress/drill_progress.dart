@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../app_config.dart';
+import '../../l10n/app_strings.dart';
 import '../../models/drill_goals.dart';
 import '../../services/practice_service.dart';
 import '../../services/practice_stats.dart';
@@ -76,7 +77,7 @@ class DrillProgress extends StatelessWidget {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                              '${s.trend(trend.trend)} · ${s.trendDetail(trend)}',
+                              '${s.trend(trend.trend)} · ${s.trendDetail(trend, green: AppStrings.uitslagOpGreen(drill))}',
                               style:
                                   TextStyle(color: AppKleuren.tekstZacht(d))),
                         ),
@@ -97,6 +98,7 @@ class DrillProgress extends StatelessWidget {
                 child: DrillChart(
                   punten: punten,
                   meters: drill.isMeasured,
+                  green: AppStrings.uitslagOpGreen(drill),
                   doel: DrillGoals.goalFor(drill),
                   donker: d,
                   s: s,

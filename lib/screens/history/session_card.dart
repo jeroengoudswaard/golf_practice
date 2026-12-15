@@ -16,7 +16,7 @@ String sessieResultaat(AppStrings s, PracticeSession sessie) {
   final sum = SessionSummary.of(sessie);
   if (sum.shots == 0) return s.slagen(0);
   final leave = sum.averageLeave, miss = sum.averageMiss;
-  if (leave != null) return '${s.gemiddeldeRest}: ${s.meters(leave)}';
+  if (leave != null) return '${s.gemiddeldeRest}: ${s.meters(leave, green: true)}';
   if (miss != null) return '${s.gemiddeldeAfwijking}: ${s.meters(miss)}';
   return s.raakVan(sum.hits, sum.shots);
 }

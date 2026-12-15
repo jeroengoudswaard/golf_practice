@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../app_config.dart';
+import '../../l10n/app_strings.dart';
 import '../../models/club.dart';
 import '../../models/drill.dart';
 import '../../models/practice_session.dart';
@@ -49,7 +50,10 @@ class _SessionViewState extends State<SessionView> {
     final s = widget.config.strings;
     final uitkomst = await service.recordShot(
       hit: hit,
-      measured: meters != null ? '$meters' : _afstand.text,
+      measured: meters != null
+            ? '$meters'
+            : s.invoerNaarMeters(_afstand.text,
+                green: AppStrings.uitslagOpGreen(service.active!.drill)),
     );
     if (!mounted) return;
     setState(() {
@@ -278,7 +282,7 @@ class _DoelKaart extends StatelessWidget {
             ),
           ),
           Text(
-            sessie.limitReached ? '✓' : s.meters(doel),
+            sessie.limitReached ? '✓' : s.meters(doel, green: AppStrings.doelOpGreen(sessie.drill)),
             key: const Key('doel'),
             style: TextStyle(
               color: AppKleuren.accent(d),
@@ -345,7 +349,8 @@ class SlagenLijst extends StatelessWidget {
               subtitle: Text(
                 [
                   '#${sessie.shots.length - i}',
-                  '${s.doel} ${s.meters(slagen[i].targetMeters)}',
+                  '${s.doel} ${s.meters(slagen[i].targetMeters,
+                      green: AppStrings.doelOpGreen(sessie.drill))}',
                   s.club(slagen[i].clubId),
                   if (slagen[i].contact != null) s.contact(slagen[i].contact!),
                 ].join(' · '),
@@ -456,7 +461,7 @@ class _OnderPaneel extends StatelessWidget {
                     labelText: drill.measurement == MeasurementType.proximity
                         ? s.restVraag
                         : s.carryVraag,
-                    suffixText: 'm',
+                    suffixText: s.eenheid(green: AppStrings.uitslagOpGreen(drill)),
                   ),
                   onSubmitted: (_) => geldig ? onSlag() : null,
                 ),

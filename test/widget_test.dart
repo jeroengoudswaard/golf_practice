@@ -152,6 +152,24 @@ void main() {
     expect(find.byKey(const Key('club_meer')), findsOneWidget);
   });
 
+  testWidgets('yards mode: feet buttons on the green, stored in meters',
+      (tester) async {
+    await pump(tester);
+    await tester.tap(find.text('Meer'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Yards/ft'), 200);
+    await tester.tap(find.text('Yards/ft'));
+    await tester.pumpAndSettle();
+    await doe(tester, service.start(DrillCatalog.byId('putt_random')));
+    await tester.tap(find.text('Oefenen'));
+    await tester.pumpAndSettle();
+    expect(find.text('16+'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('rest_ft_3.0')));
+    await tester.pumpAndSettle();
+    expect(service.active!.shots.single.measuredMeters, closeTo(0.9144, 0.001));
+    expect(find.textContaining('3 ft'), findsWidgets);
+  });
+
   testWidgets('Hit/Miss drill shows no tolerance but the rule', (tester) async {
     await pump(tester);
     await doe(tester, service.start(DrillCatalog.byId('putt_pressure')));

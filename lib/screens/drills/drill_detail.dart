@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../app_config.dart';
+import '../../l10n/app_strings.dart';
 import '../../models/drill.dart';
 import '../../models/drill_goals.dart';
 import '../../services/practice_service.dart';
@@ -46,13 +47,19 @@ class _DrillDetailState extends State<DrillDetail> {
   String _doelTekst(Drill drill) {
     final g = DrillGoals.goalFor(drill);
     final s = widget.config.strings;
-    return drill.isMeasured ? s.getal(g) : '${(g * 100).round()}';
+    return drill.isMeasured
+        ? s.afstandGetal(g, green: AppStrings.uitslagOpGreen(drill))
+        : '${(g * 100).round()}';
   }
 
   Future<void> _bewaarDoel(Drill drill) async {
     final s = widget.config.strings;
     final v = double.tryParse(_doel.text.trim().replaceAll(',', '.'));
-    final waarde = v == null ? null : (drill.isMeasured ? v : v / 100);
+    final waarde = v == null
+        ? null
+        : (drill.isMeasured
+            ? s.naarMeters(v, green: AppStrings.uitslagOpGreen(drill))
+            : v / 100);
     if (waarde == null ||
         !waarde.isFinite ||
         waarde <= 0 ||
@@ -226,7 +233,9 @@ class _DrillDetailState extends State<DrillDetail> {
                         helperText: s.doelUitleg(drill),
                         helperMaxLines: 2,
                         errorText: _doelFout,
-                        suffixText: drill.isMeasured ? 'm' : '%',
+                        suffixText: drill.isMeasured
+                            ? s.eenheid(green: AppStrings.uitslagOpGreen(drill))
+                            : '%',
                       ),
                       onSubmitted: (_) => _bewaarDoel(drill),
                     ),

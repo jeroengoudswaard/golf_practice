@@ -10,16 +10,54 @@ enum AppTaal { nederlands, engels }
 /// All UI text, Dutch and English. `_t(nl, en)` keeps both languages side
 /// by side, so a missing translation stands out (same as gym_tracker).
 class AppStrings {
-  const AppStrings(this.taal);
+  const AppStrings(this.taal, {this.yards = false});
 
   final AppTaal taal;
+
+  /// Yards (off the green) and feet (on the green) instead of meters, as in
+  /// strokes_gained. Everything is stored in meters; only display and input
+  /// are converted.
+  final bool yards;
 
   bool get nl => taal == AppTaal.nederlands;
   String _t(String nl, String en) => this.nl ? nl : en;
 
   // ── Numbers ─────────────────────────────────────────────────────────
-  /// "72 m", "2,5 m" / "2.5 m": at most one decimal, no trailing ",0".
-  String meters(double m) => '${getal(m)} m';
+  static const double _yd = 1.09361, _ft = 3.28084;
+
+  /// Unit symbol: m, or yd / ft (on the green).
+  String eenheid({bool green = false}) => !yards ? 'm' : (green ? 'ft' : 'yd');
+
+  double naarDisplay(double m, {bool green = false}) =>
+      !yards ? m : m * (green ? _ft : _yd);
+
+  double naarMeters(double v, {bool green = false}) =>
+      !yards ? v : v / (green ? _ft : _yd);
+
+  /// The number only: "2,5" in meters, whole yards or feet otherwise.
+  String afstandGetal(double m, {bool green = false}) =>
+      yards ? '${naarDisplay(m, green: green).round()}' : getal(m);
+
+  /// "72 m", "2,5 m" / "2.5 m": at most one decimal, no trailing ",0";
+  /// "79 yd" or "8 ft" in yards mode.
+  String meters(double m, {bool green = false}) =>
+      '${afstandGetal(m, green: green)} ${eenheid(green: green)}';
+
+  /// Typed text in the display unit → text in meters for the service.
+  /// Text that is not a number is passed on unchanged (and refused there).
+  String invoerNaarMeters(String tekst, {bool green = false}) {
+    final v = double.tryParse(tekst.trim().replaceAll(',', '.'));
+    if (v == null) return tekst;
+    return '${naarMeters(v, green: green)}';
+  }
+
+  /// Target distances: on the green for putting drills.
+  static bool doelOpGreen(Drill d) => d.area == PracticeArea.putting;
+
+  /// Result and tolerance: on the green for distance-to-hole and putts.
+  static bool uitslagOpGreen(Drill d) =>
+      d.measurement == MeasurementType.proximity ||
+      d.measurement == MeasurementType.make;
 
   String getal(double v, {int decimalen = 1}) {
     var txt = v.toStringAsFixed(decimalen);
@@ -122,8 +160,8 @@ class AppStrings {
     'irons_random': ('IJzers op wisselende lengte', 'Irons random length'),
     'wedge_random': ('Wedges op wisselende lengte', 'Wedges random length'),
     'wedge_ladder': ('Wedge-ladder', 'Wedge ladder'),
-    'wedge_three': ('Wedge op 70 m', 'Wedge to 70 m'),
-    'chip_25m': ('Chippen vanaf 25 m', 'Chip from 25 m'),
+    'wedge_three': ('Wedge op {70}', 'Wedge to {70}'),
+    'chip_25m': ('Chippen vanaf {25}', 'Chip from {25}'),
     'chip_landing': ('Chippen op landingsplek', 'Chip to a landing spot'),
     'chip_slope': ('Chippen op een helling', 'Chip on a slope'),
     'putt_lag': ('Lange putts', 'Lag putts'),
@@ -134,7 +172,11 @@ class AppStrings {
   String drillNaam(Drill d) {
     if (d.name != null) return d.name!;
     final n = _drillNamen[d.id];
-    if (n != null) return nl ? n.$1 : n.$2;
+    if (n != null) {
+      // "{70}" is a distance in meters, shown in the chosen unit.
+      return (nl ? n.$1 : n.$2).replaceAllMapped(
+          RegExp(r'\{(\d+)\}'), (m) => meters(double.parse(m[1]!)));
+    }
     return d.id.replaceAll('_', ' ');
   }
 
@@ -155,9 +197,10 @@ class AppStrings {
 
   /// "30–110 m · 30 slagen".
   String drillMeta(Drill d) {
+    final g = doelOpGreen(d);
     final afstand = d.minDistance == d.maxDistance
-        ? meters(d.minDistance)
-        : '${getal(d.minDistance)}–${meters(d.maxDistance)}';
+        ? meters(d.minDistance, green: g)
+        : '${afstandGetal(d.minDistance, green: g)}–${meters(d.maxDistance, green: g)}';
     return '$afstand · ${slagen(d.maxShots)}';
   }
 
@@ -167,7 +210,7 @@ class AppStrings {
 
   /// The scoring rule in one sentence.
   String regel(Drill d) {
-    final tol = meters(d.tolerance);
+    final tol = meters(d.tolerance, green: uitslagOpGreen(d));
     return switch (d.measurement) {
       MeasurementType.carry => _t('Raak als de carry binnen $tol van het doel is.',
           'Success when the carry is within $tol of the target.'),
@@ -272,19 +315,20 @@ class AppStrings {
   String get doel => _t('Doel', 'Target');
   String slagVan(int nr, int max) => _t('Slag $nr van $max', 'Shot $nr of $max');
   String marge(double tol) => '± ${meters(tol)}';
-  String binnen(double tol) => _t('binnen ${meters(tol)} van de hole', 'within ${meters(tol)} of the hole');
+  String binnen(double tol) => _t('binnen ${meters(tol, green: true)} van de hole',
+      'within ${meters(tol, green: true)} of the hole');
   String get clubLabel => 'Club';
   String get meerClubs => _t('meer…', 'more…');
   String tasTeller(int n) => _t('$n van max. 14 clubs geselecteerd', '$n of max. 14 clubs selected');
   String get contactLabel => _t('Contact (optioneel)', 'Contact (optional)');
-  String get carryVraag => _t('Hoe ver vloog hij? (m)', 'How far did it carry? (m)');
-  String get restVraag => _t('Hoe ver van de hole? (m)', 'How far from the hole? (m)');
+  String get carryVraag =>
+      _t('Hoe ver vloog hij? (${eenheid()})', 'How far did it carry? (${eenheid()})');
+  String get restVraag => _t('Hoe ver van de hole? (${eenheid(green: true)})',
+      'How far from the hole? (${eenheid(green: true)})');
   String get slagOpslaan => _t('Slag opslaan', 'Save shot');
   String get raak => _t('Raak', 'Hit');
   String get mis => _t('Mis', 'Miss');
   String get erin => _t('Erin', 'Made');
-  String get ongeldigeAfstand =>
-      _t('Vul een afstand in tussen 0 en 500 m', 'Enter a distance between 0 and 500 m');
   String get limietBereikt =>
       _t('Alle slagen gedaan. Rond de sessie af.', 'All shots done. Finish the session.');
   String get afronden => _t('Afronden', 'Finish');
@@ -305,9 +349,9 @@ class AppStrings {
     if (d.measurement == MeasurementType.carry && m != null) {
       final verschil = m - s.targetMeters;
       final teken = verschil >= 0 ? '+' : '−';
-      return '${meters(m)} ($teken${getal(verschil.abs())})';
+      return '${meters(m)} ($teken${afstandGetal(verschil.abs())})';
     }
-    if (m != null) return meters(m);
+    if (m != null) return meters(m, green: uitslagOpGreen(d));
     if (d.measurement == MeasurementType.make) return s.success == true ? erin : mis;
     return s.success == true ? raak : mis;
   }
@@ -362,14 +406,16 @@ class AppStrings {
       'A chart appears here after two sessions.');
 
   String metriek(GoalProgress p) => switch (p.kind) {
-        GoalKind.leave => _t('Gem. ${meters(p.value)} van de hole', 'Avg ${meters(p.value)} from the hole'),
+        GoalKind.leave => _t('Gem. ${meters(p.value, green: true)} van de hole',
+            'Avg ${meters(p.value, green: true)} from the hole'),
         GoalKind.carryError => _t('Gem. ${meters(p.value)} naast', 'Avg ${meters(p.value)} off'),
         GoalKind.success => _t('${procent(p.value)} raak', '${procent(p.value)} hits'),
       };
 
   String doelTekst(GoalProgress p) => switch (p.kind) {
-        GoalKind.leave || GoalKind.carryError =>
-          _t('doel ${meters(p.target)} of minder', 'goal ${meters(p.target)} or less'),
+        GoalKind.leave || GoalKind.carryError => _t(
+            'doel ${meters(p.target, green: p.kind == GoalKind.leave)} of minder',
+            'goal ${meters(p.target, green: p.kind == GoalKind.leave)} or less'),
         GoalKind.success => _t('doel ${procent(p.target)}', 'goal ${procent(p.target)}'),
       };
 
@@ -380,7 +426,7 @@ class AppStrings {
         Trend.insufficient => _t('Nog geen trend', 'No trend yet'),
       };
 
-  String trendDetail(TrendResult t) {
+  String trendDetail(TrendResult t, {bool green = false}) {
     final a = t.previous, b = t.recent;
     if (a == null || b == null) {
       return t.neverPractised
@@ -388,7 +434,7 @@ class AppStrings {
           : _t('Twee blokken van 12+ slagen nodig', 'Needs two blocks of 12+ shots');
     }
     return t.measured
-        ? '${meters(a)} → ${meters(b)}'
+        ? '${afstandGetal(a, green: green)} → ${meters(b, green: green)}'
         : '${procent(a)} → ${procent(b)}';
   }
 
@@ -409,9 +455,12 @@ class AppStrings {
   String get gebiedLabel => _t('Gebied', 'Area');
   String get meetwijzeLabel => _t('Meten', 'Measure');
   String get doelLabel => _t('Doelafstand', 'Target distance');
-  String get vanAf => _t('Van (m)', 'From (m)');
-  String get totAan => _t('Tot (m)', 'To (m)');
-  String get margeLabel => _t('Marge (m)', 'Tolerance (m)');
+  String vanAf({bool green = false}) =>
+      _t('Van (${eenheid(green: green)})', 'From (${eenheid(green: green)})');
+  String totAan({bool green = false}) =>
+      _t('Tot (${eenheid(green: green)})', 'To (${eenheid(green: green)})');
+  String margeLabel({bool green = false}) =>
+      _t('Marge (${eenheid(green: green)})', 'Tolerance (${eenheid(green: green)})');
   String get aantalSlagen => _t('Slagen per sessie', 'Shots per session');
   String get naamVerplicht => _t('Geef de drill een naam', 'Give the drill a name');
   String get ongeldigeDrill => _t(
@@ -420,7 +469,8 @@ class AppStrings {
   String get mijnDoel => _t('Mijn doel', 'My goal');
   String get standaardDoel => _t('Standaard', 'Default');
   String doelUitleg(Drill d) => d.isMeasured
-      ? _t('Gemiddelde afstand (m) die je wilt halen.', 'Average distance (m) you want to reach.')
+      ? _t('Gemiddelde afstand (${eenheid(green: uitslagOpGreen(d))}) die je wilt halen.',
+          'Average distance (${eenheid(green: uitslagOpGreen(d))}) you want to reach.')
       : _t('Percentage raak dat je wilt halen.', 'Share of hits you want to reach.');
   String get ongeldigDoel => _t('Vul een getal groter dan 0 in', 'Enter a number above 0');
   String get jouwCijfers => _t('Jouw cijfers', 'Your numbers');
@@ -433,6 +483,7 @@ class AppStrings {
       '$n clubs. Same club codes as strokes_gained; set the bag in both apps.');
   String get minstensEenClub => _t('Houd minstens één club in je tas', 'Keep at least one club in your bag');
   String get weergave => _t('Weergave', 'Display');
+  String get eenhedenLabel => _t('Eenheden', 'Units');
   String get thema => _t('Thema', 'Theme');
   String get licht => _t('Licht', 'Light');
   String get donker => _t('Donker', 'Dark');

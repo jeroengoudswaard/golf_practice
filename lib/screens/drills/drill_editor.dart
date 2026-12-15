@@ -31,11 +31,11 @@ class _DrillEditorState extends State<DrillEditor> {
   late final TextEditingController _naam =
       TextEditingController(text: widget.drill?.name ?? '');
   late final TextEditingController _van =
-      TextEditingController(text: _getal(_basis.minDistance));
+      TextEditingController(text: _getal(_basis.minDistance, _doelGreen));
   late final TextEditingController _tot =
-      TextEditingController(text: _getal(_basis.maxDistance));
+      TextEditingController(text: _getal(_basis.maxDistance, _doelGreen));
   late final TextEditingController _marge =
-      TextEditingController(text: _getal(_basis.tolerance));
+      TextEditingController(text: _getal(_basis.tolerance, _margeGreen));
   late final TextEditingController _slagen =
       TextEditingController(text: '${_basis.maxShots}');
   late PracticeArea _gebied = _basis.area;
@@ -43,7 +43,13 @@ class _DrillEditorState extends State<DrillEditor> {
   late TargetMode _modus = _basis.mode;
   String? _fout;
 
-  String _getal(double v) => widget.config.strings.getal(v);
+  String _getal(double v, bool green) =>
+      widget.config.strings.afstandGetal(v, green: green);
+
+  // Units follow the choices in the form: feet on the green in yards mode.
+  bool get _doelGreen => _gebied == PracticeArea.putting;
+  bool get _margeGreen =>
+      _meten == MeasurementType.proximity || _meten == MeasurementType.make;
 
   double? _lees(TextEditingController c) =>
       double.tryParse(c.text.trim().replaceAll(',', '.'));
@@ -75,9 +81,9 @@ class _DrillEditorState extends State<DrillEditor> {
         area: _gebied,
         measurement: _meten,
         mode: van == tot ? TargetMode.fixed : _modus,
-        minDistance: van,
-        maxDistance: tot,
-        tolerance: marge,
+        minDistance: s.naarMeters(van, green: _doelGreen),
+        maxDistance: s.naarMeters(tot, green: _doelGreen),
+        tolerance: s.naarMeters(marge, green: _margeGreen),
         maxShots: slagen,
       )..validate();
     } catch (_) {
@@ -147,13 +153,13 @@ class _DrillEditorState extends State<DrillEditor> {
           ),
           const SizedBox(height: 12),
           Row(children: [
-            _getalVeld(_van, s.vanAf),
+            _getalVeld(_van, s.vanAf(green: _doelGreen)),
             const SizedBox(width: 12),
-            _getalVeld(_tot, s.totAan),
+            _getalVeld(_tot, s.totAan(green: _doelGreen)),
           ]),
           const SizedBox(height: 12),
           Row(children: [
-            _getalVeld(_marge, s.margeLabel),
+            _getalVeld(_marge, s.margeLabel(green: _margeGreen)),
             const SizedBox(width: 12),
             Expanded(
               child: TextField(
