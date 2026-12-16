@@ -9,12 +9,15 @@ import 'package:uuid/uuid.dart';
 import '../models/club.dart';
 import '../models/drill.dart';
 import '../models/drill_catalog.dart';
+import '../models/drill_goals.dart';
+import '../models/drill_levels.dart';
 import '../models/practice_session.dart';
 import '../models/practice_shot.dart';
 import '../models/shot_shape.dart';
 import 'units.dart';
 import '../storage/practice_repository.dart';
 import 'club_bag.dart';
+import 'backup.dart';
 import 'cloud.dart';
 import 'drill_store.dart';
 import 'practice_recommendations.dart';
@@ -30,6 +33,9 @@ enum SyncOutcome { done, alreadyRunning, failed, notCloud }
 /// sync. Screens listen to it (ListenableBuilder) and call its actions;
 /// they never touch storage themselves. Same role as WorkoutService and
 /// StorageService in gym_tracker.
+/// Where the handicap for the levels comes from.
+enum HandicapSource { strokesGained, manual, assumed }
+
 class PracticeService extends ChangeNotifier {
   PracticeService({
     required PracticeRepository repository,
@@ -53,6 +59,7 @@ class PracticeService extends ChangeNotifier {
 
   static const String sgKey = 'shot_wizard_sg_profile_v1';
   static const String lastSyncKey = 'shot_wizard_last_sync_v1';
+  static const String handicapKey = 'shot_wizard_handicap_v1';
 
   // ── State ────────────────────────────────────────────────────────────
   bool loaded = false;
@@ -69,6 +76,41 @@ class PracticeService extends ChangeNotifier {
   /// Own distances for built-in drills with a fixed target.
   Map<String, double> fixedDistances = {};
   SgProfile? sg;
+
+  /// The handicap the player typed in More, if any.
+  double? manualHandicap;
+
+  /// strokes_gained (latest round) wins over the manual handicap; without
+  /// either, HCP 36 is assumed.
+  double get handicap =>
+      sg?.handicap ?? manualHandicap ?? DrillLevels.defaultHandicap;
+
+  HandicapSource get handicapSource => sg?.handicap != null
+      ? HandicapSource.strokesGained
+      : manualHandicap != null
+          ? HandicapSource.manual
+          : HandicapSource.assumed;
+
+  void _applyHandicap() => DrillGoals.handicap = handicap;
+
+  /// [value] null removes the manual handicap.
+  Future<void> setHandicap(double? value) async {
+    if (value != null &&
+        (!value.isFinite ||
+            value < DrillLevels.minHandicap ||
+            value > DrillLevels.maxHandicap)) {
+      throw ArgumentError('Handicap out of range');
+    }
+    final p = await SharedPreferences.getInstance();
+    if (value == null) {
+      await p.remove(handicapKey);
+    } else {
+      await p.setDouble(handicapKey, value);
+    }
+    manualHandicap = value;
+    _applyHandicap();
+    notifyListeners();
+  }
   DateTime? lastSync;
   List<PracticeRecommendation>? _recs;
 
@@ -164,6 +206,7 @@ class PracticeService extends ChangeNotifier {
       await GoalStore.load();
       fixedDistances = await DistanceStore.load();
       await _loadCaches();
+      _applyHandicap();
       await _reload();
       await _finishStrayRuns();
       final run = active;
@@ -184,6 +227,7 @@ class PracticeService extends ChangeNotifier {
       sg = raw == null
           ? null
           : SgProfile.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+      manualHandicap = p.getDouble(handicapKey);
       final last = p.getString(lastSyncKey);
       lastSync = last == null ? null : DateTime.tryParse(last);
     } catch (_) {
@@ -500,6 +544,72 @@ class PracticeService extends ChangeNotifier {
 
   // ── Storage and sync ─────────────────────────────────────────────────
 
+  // ── Backup ──────────────────────────────────────────────────────────
+
+  /// The backup file. [modus], [taal] and [yards] come from AppConfig.
+  Future<String> buildBackup(
+      {String? modus, String? taal, bool? yards}) async {
+    final all = await _repo.load();
+    return Backup.build(
+      sessions: all,
+      now: _clock(),
+      settings: BackupSettings(
+        modus: modus,
+        taal: taal,
+        yards: yards,
+        handicap: manualHandicap,
+        bag: bag,
+        customDrills: customDrills,
+        goals: Map<String, double>.of(DrillGoals.custom),
+        distances: fixedDistances,
+      ),
+    );
+  }
+
+  /// Restores [data]. Merge: everything from both, local settings win.
+  /// Replace: the file's sessions and settings. Everything was checked
+  /// while reading the file.
+  Future<void> restoreBackup(BackupData data, {required bool replace}) =>
+      _run(() async {
+        final local = await _repo.load();
+        final sessions = replace
+            ? Backup.replaceSessions(local, data.sessions, now: _clock())
+            : Backup.mergeSessions(local, data.sessions);
+        await _repo.replaceAll(sessions);
+        final s = data.settings;
+        final drills = replace
+            ? (s.customDrills ?? customDrills)
+            : Backup.mergeDrills(customDrills, s.customDrills);
+        await CustomDrillStore.save(drills);
+        customDrills = drills;
+        await GoalStore.replace(replace
+            ? (s.goals ?? DrillGoals.custom)
+            : Backup.mergeMap(DrillGoals.custom, s.goals));
+        final distances = replace
+            ? (s.distances ?? fixedDistances)
+            : Backup.mergeMap(fixedDistances, s.distances);
+        await DistanceStore.save(distances);
+        fixedDistances = distances;
+        if (s.bag != null && s.bag!.isNotEmpty && replace) {
+          await ClubBagService.save(s.bag!);
+          bag = await ClubBagService.load();
+        }
+        if (s.handicap != null && (replace || manualHandicap == null)) {
+          final p = await SharedPreferences.getInstance();
+          await p.setDouble(handicapKey, s.handicap!);
+          manualHandicap = s.handicap;
+        }
+        _applyHandicap();
+        await _reload();
+        await _finishStrayRuns();
+        final run = active;
+        if (run != null) {
+          club = await ClubBagService.clubFor(run.drill.area, bag);
+        }
+      }).then((_) {
+        if (storage == StorageChoice.google) unawaited(_backgroundSync());
+      });
+
   Future<bool> chooseStorage(StorageChoice choice) async {
     if (choice == storage) return true;
     final cloud = _cloud;
@@ -572,6 +682,7 @@ class PracticeService extends ChangeNotifier {
     } catch (_) {
       // Only caches.
     }
+    _applyHandicap();
     notifyListeners();
     return SyncOutcome.done;
   }

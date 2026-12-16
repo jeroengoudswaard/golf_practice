@@ -3,11 +3,13 @@ import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:golf_practice/models/drill.dart';
 import 'package:golf_practice/models/drill_catalog.dart';
+import 'package:golf_practice/models/drill_levels.dart';
 import 'package:golf_practice/models/drill_goals.dart';
 import 'package:golf_practice/models/practice_session.dart';
 import 'package:golf_practice/models/practice_shot.dart';
 import 'package:golf_practice/models/shot_shape.dart';
 import 'package:golf_practice/services/shot_logic.dart';
+import 'package:golf_practice/services/backup.dart';
 import 'package:golf_practice/services/cloud.dart';
 import 'package:golf_practice/services/practice_service.dart';
 import 'package:golf_practice/services/storage_choice.dart';
@@ -303,7 +305,9 @@ void main() {
     await again.load();
     expect(DrillGoals.successGoal('putt_pressure'), 0.6);
     await again.setGoal('putt_pressure', null);
-    expect(DrillGoals.successGoal('putt_pressure'), 0.40);
+    // Back to the default: two stars for the handicap.
+    expect(DrillGoals.successGoal('putt_pressure'),
+        DrillLevels.goal('putt_pressure', DrillGoals.handicap));
   });
 
   test('club choice is remembered per area', () async {
@@ -364,5 +368,93 @@ void main() {
     expect(service.nextShape, isNull);
     await service.recordShot(hit: true);
     expect(service.active!.shots.single.shape, isNull);
+  });
+
+  group('handicap', () {
+    tearDown(() => DrillGoals.handicap = DrillLevels.defaultHandicap);
+
+    test('without a handicap HCP 36 is assumed', () async {
+      final service = make();
+      await service.load();
+      expect(service.handicap, DrillLevels.defaultHandicap);
+      expect(service.handicapSource, HandicapSource.assumed);
+      expect(DrillGoals.handicap, DrillLevels.defaultHandicap);
+    });
+
+    test('a manual handicap is saved and sets the goals', () async {
+      final service = make();
+      await service.load();
+      await service.setHandicap(14.2);
+      expect(service.handicap, 14.2);
+      expect(service.handicapSource, HandicapSource.manual);
+      expect(DrillGoals.handicap, 14.2);
+      DrillGoals.handicap = 36;
+      final again = make();
+      await again.load();
+      expect(again.handicap, 14.2);
+      expect(DrillGoals.handicap, 14.2);
+      await again.setHandicap(null);
+      expect(again.handicapSource, HandicapSource.assumed);
+      expect(() => again.setHandicap(80), throwsArgumentError);
+    });
+
+    test('the handicap of the latest strokes_gained round wins', () async {
+      cloud.rounds = [
+        {'datum': '2026-12-01', 'handicapIndex': 11.8, 'holes': []},
+      ];
+      final service = make();
+      await service.load();
+      await service.setHandicap(20);
+      await service.chooseStorage(StorageChoice.google);
+      expect(service.handicap, 11.8);
+      expect(service.handicapSource, HandicapSource.strokesGained);
+      expect(service.manualHandicap, 20);
+      expect(DrillGoals.handicap, 11.8);
+    });
+  });
+
+  group('backup', () {
+    tearDown(() => DrillGoals.handicap = DrillLevels.defaultHandicap);
+
+    test('a backup restores sessions, drills, goals and handicap elsewhere',
+        () async {
+      final service = make(withCloud: false);
+      await service.load();
+      await service.start(DrillCatalog.byId('driver_corridor'));
+      await service.recordShot(hit: true);
+      await service.finish();
+      await service.setGoal('driver_corridor', 0.6);
+      await service.setHandicap(12);
+      await service.setFixedDistance('wedge_three', 80);
+      final text = await service.buildBackup(modus: 'donker', taal: 'engels');
+
+      // A new, empty device.
+      SharedPreferences.setMockInitialValues({});
+      backend = MemoryBackend();
+      DrillGoals.custom.clear();
+      final other = make(withCloud: false);
+      await other.load();
+      final data = Backup.parse(text);
+      expect(data.settings.modus, 'donker');
+      await other.restoreBackup(data, replace: false);
+      expect(other.finished.length, 1);
+      expect(DrillGoals.custom['driver_corridor'], 0.6);
+      expect(other.manualHandicap, 12);
+      expect(other.fixedDistances['wedge_three'], 80);
+    });
+
+    test('replace hides sessions that are not in the file', () async {
+      final service = make(withCloud: false);
+      await service.load();
+      final text = await service.buildBackup(); // empty
+      await service.start(DrillCatalog.byId('driver_corridor'));
+      await service.recordShot(hit: true);
+      await service.finish();
+      expect(service.finished.length, 1);
+      await service.restoreBackup(Backup.parse(text), replace: true);
+      expect(service.finished, isEmpty);
+      await service.restoreBackup(Backup.parse(text), replace: false);
+      expect(service.finished, isEmpty); // merge keeps the deletion
+    });
   });
 }

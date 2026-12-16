@@ -63,6 +63,18 @@ class PracticeRepository {
     return completer.future;
   }
 
+  /// Replaces all sessions at once (restore from a backup).
+  Future<void> replaceAll(List<PracticeSession> sessions) =>
+      _exclusive(() async {
+        for (final s in sessions) {
+          s.validate();
+        }
+        if (sessions.map((s) => s.id).toSet().length != sessions.length) {
+          throw const FormatException('Duplicate session IDs');
+        }
+        await _write(sessions);
+      });
+
   Future<void> upsert(PracticeSession session) => _exclusive(() async {
         session.validate();
         final list = await load();

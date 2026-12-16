@@ -8,7 +8,10 @@ enum SgCategory { offTee, approach, shortGame, putting }
 /// (users/{uid}/rondes); each shot there already carries its own
 /// strokesGained and categorie, so nothing is recalculated here.
 class SgProfile {
-  const SgProfile({required this.rounds, required this.perRound});
+  const SgProfile({required this.rounds, required this.perRound, this.handicap});
+
+  /// Handicap index of the latest round that has one.
+  final double? handicap;
 
   /// Number of rounds the averages are based on.
   final int rounds;
@@ -47,7 +50,18 @@ class SgProfile {
   factory SgProfile.fromRounds(List<Map<String, dynamic>> rondes,
       {int maxRounds = 10}) {
     final parsed = <(String, Map<SgCategory, double>)>[];
+    String? hcpDatum;
+    double? handicap;
     for (final r in rondes) {
+      try {
+        final h = r['handicapIndex'];
+        final datum = r['datum'] as String;
+        if (h is num && h.isFinite &&
+            (hcpDatum == null || datum.compareTo(hcpDatum) > 0)) {
+          hcpDatum = datum;
+          handicap = h.toDouble();
+        }
+      } catch (_) {}
       try {
         final datum = r['datum'] as String;
         final totals = {for (final c in SgCategory.values) c: 0.0};
@@ -73,12 +87,13 @@ class SgProfile {
             : latest.map((r) => r.$2[c]!).reduce((a, b) => a + b) /
                 latest.length,
     };
-    return SgProfile(rounds: latest.length, perRound: perRound);
+    return SgProfile(rounds: latest.length, perRound: perRound, handicap: handicap);
   }
 
   Map<String, dynamic> toJson() => {
         'rounds': rounds,
         'perRound': {for (final e in perRound.entries) e.key.name: e.value},
+        if (handicap != null) 'handicap': handicap,
       };
 
   factory SgProfile.fromJson(Map<String, dynamic> j) => SgProfile(
@@ -88,5 +103,6 @@ class SgProfile {
             SgCategory.values.byName(e.key as String):
                 (e.value as num).toDouble(),
         },
+        handicap: (j['handicap'] as num?)?.toDouble(),
       );
 }

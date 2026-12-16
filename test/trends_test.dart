@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:golf_practice/models/drill.dart';
 import 'package:golf_practice/models/drill_catalog.dart';
+import 'package:golf_practice/models/drill_goals.dart';
+import 'package:golf_practice/models/drill_levels.dart';
 import 'package:golf_practice/models/practice_session.dart';
 import 'package:golf_practice/models/practice_shot.dart';
 import 'package:golf_practice/services/practice_stats.dart';
@@ -173,7 +175,7 @@ void main() {
     expect(report.daysSincePractice, 9);
   });
 
-  test('putting make goal is 40 percent, so 5 of 12 is not below goal', () {
+  test('putting make goal follows the handicap: 5 of 12 is enough at HCP 36, not at scratch', () {
     final putt = DrillCatalog.byId('putt_pressure');
     final shots = List<PracticeShot>.generate(
       12,
@@ -192,7 +194,12 @@ void main() {
     final progress = PracticeStats.progress(putt, stats);
     expect(progress, isNotNull);
     expect(progress!.belowGoal, isFalse);
-    expect(progress.goal, contains('40%'));
+    final goal = DrillLevels.goal('putt_pressure', DrillLevels.defaultHandicap)!;
+    expect(progress.goal, contains('${(goal * 100).round()}%'));
+
+    DrillGoals.handicap = 0;
+    addTearDown(() => DrillGoals.handicap = DrillLevels.defaultHandicap);
+    expect(PracticeStats.progress(putt, stats)!.belowGoal, isTrue);
   });
 
   test('progress needs 12 usable shots', () {

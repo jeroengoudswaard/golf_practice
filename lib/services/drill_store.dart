@@ -64,6 +64,16 @@ class GoalStore {
     }
   }
 
+  /// Replaces all own goals at once (restore from a backup).
+  static Future<void> replace(Map<String, double> goals) async {
+    final ok = await (await SharedPreferences.getInstance())
+        .setString(key, jsonEncode(goals));
+    if (!ok) throw StateError('Could not save goals');
+    DrillGoals.custom
+      ..clear()
+      ..addAll(goals);
+  }
+
   /// [value] null removes the own goal, so the built-in goal applies again.
   static Future<void> set(String drillId, double? value) async {
     if (value != null && (!value.isFinite || value <= 0)) {

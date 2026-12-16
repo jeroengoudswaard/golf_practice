@@ -4,6 +4,7 @@ import '../../app_config.dart';
 import '../../l10n/app_strings.dart';
 import '../../models/drill.dart';
 import '../../models/drill_goals.dart';
+import '../../models/drill_levels.dart';
 import '../../services/practice_service.dart';
 import '../../services/practice_stats.dart';
 import '../../theme/app_theme.dart';
@@ -154,6 +155,10 @@ class _DrillDetailState extends State<DrillDetail> {
         );
         final voortgang = PracticeStats.progress(drill, stats);
         final trend = PracticeStats.trendFor(sessies, drill.id);
+        final niveaus = DrillLevels.targets(drill.id, DrillGoals.handicap);
+        final sterren = voortgang == null || niveaus == null
+            ? null
+            : DrillLevels.stars(drill.id, voortgang.value, DrillGoals.handicap);
 
         return Scaffold(
           appBar: AppBar(
@@ -223,6 +228,17 @@ class _DrillDetailState extends State<DrillDetail> {
                 s.regel(drill),
                 style: TextStyle(color: AppKleuren.tekstZacht(d)),
               ),
+              if (s.teMakkelijk(drill) != null) ...[
+                const SizedBox(height: 6),
+                Text(
+                  s.teMakkelijk(drill)!,
+                  key: const Key('te_makkelijk'),
+                  style: TextStyle(
+                    color: AppKleuren.tekstZacht(d),
+                    fontStyle: FontStyle.italic,
+                  ),
+                ),
+              ],
               SectieKop(donker: d, tekst: s.jouwCijfers),
               CardContainer(
                 donker: d,
@@ -244,14 +260,23 @@ class _DrillDetailState extends State<DrillDetail> {
                   title: Text(
                     voortgang == null
                         ? s.nogTeWeinig(stats.shots)
-                        : s.metriek(voortgang),
+                        : sterren == null
+                            ? s.metriek(voortgang)
+                            : '${s.metriek(voortgang)}  ${s.sterren(sterren)}',
                     style: TextStyle(
                       color: AppKleuren.tekst(d),
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                   subtitle: Text(
-                    '${s.sessies(stats.sessions)} · ${s.trend(trend.trend)}',
+                    [
+                      '${s.sessies(stats.sessions)} · ${s.trend(trend.trend)}',
+                      if (niveaus != null)
+                        '${s.niveausVoor(DrillGoals.handicap)}: ${s.niveauRij(drill, niveaus)}',
+                      if (niveaus != null &&
+                          widget.service.handicapSource == HandicapSource.assumed)
+                        s.hcpInvullenHint,
+                    ].join('\n'),
                     style: TextStyle(color: AppKleuren.tekstZacht(d)),
                   ),
                   trailing: stats.sessions == 0

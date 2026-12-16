@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:golf_practice/models/drill_catalog.dart';
+import 'package:golf_practice/models/drill_levels.dart';
 import 'package:golf_practice/models/practice_session.dart';
 import 'package:golf_practice/models/practice_shot.dart';
 import 'package:golf_practice/services/practice_recommendations.dart';
@@ -115,7 +116,7 @@ void main() {
     expect(chip.belowGoal, isFalse);
   });
 
-  test('putting make goal is 40 percent, not 75', () {
+  test('putting make goal follows the handicap levels, not 75 percent', () {
     final s = finished(
       'p',
       'putt_pressure',
@@ -133,7 +134,8 @@ void main() {
     final ranked = PracticeRecommendations.rank(<PracticeSession>[s], now: now);
     final putt = ranked.firstWhere((r) => r.drill.id == 'putt_pressure');
     expect(putt.belowGoal, isFalse);
-    expect(putt.evidence, contains('40%'));
+    final goal = DrillLevels.goal('putt_pressure', DrillLevels.defaultHandicap)!;
+    expect(putt.evidence, contains('${(goal * 100).round()}%'));
   });
 
   test('choose() returns the first ranked item', () {
