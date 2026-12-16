@@ -1,5 +1,6 @@
 import '../models/drill.dart';
 import '../models/drill_goals.dart';
+import '../models/drill_levels.dart';
 import '../models/practice_session.dart';
 import '../models/practice_shot.dart';
 import '../models/shot_shape.dart';
@@ -204,6 +205,26 @@ class PracticeStats {
       value: rate,
       target: goal,
     );
+  }
+
+  // --------------------------------------------------------------- levels
+
+  /// Stars (0-3) for a built-in drill at the current handicap; null for own
+  /// drills or with too few shots.
+  static int? level(Drill drill, Iterable<PracticeSession> all) {
+    if (!DrillLevels.has(drill.id)) return null;
+    final p = progress(drill, forDrill(all, drill.id));
+    if (p == null) return null;
+    return DrillLevels.stars(drill.id, p.value, DrillGoals.handicap);
+  }
+
+  /// The new level when session [sessionId] raised it; otherwise null.
+  static int? newLevel(
+      Drill drill, Iterable<PracticeSession> all, String sessionId) {
+    final after = level(drill, all);
+    if (after == null || after == 0) return null;
+    final before = level(drill, all.where((s) => s.id != sessionId));
+    return before == null || after > before ? after : null;
   }
 
   // ---------------------------------------------------------------- trend

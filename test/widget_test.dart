@@ -3,6 +3,9 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:golf_practice/app.dart';
+import 'package:golf_practice/app_config.dart';
+import 'package:golf_practice/screens/more/backup_screen.dart';
+import 'package:golf_practice/services/backup_file.dart';
 import 'package:golf_practice/models/drill_catalog.dart';
 import 'package:golf_practice/models/shot_shape.dart';
 import 'package:golf_practice/models/drill_goals.dart';
@@ -325,6 +328,126 @@ void main() {
     await tester.pumpAndSettle();
     expect(DrillGoals.successGoal('putt_pressure'), 0.6);
     expect(find.text('Standaard'), findsOneWidget);
+  });
+
+  testWidgets('handicap in Meer: Save only with a valid handicap', (tester) async {
+    await pump(tester);
+    await tester.tap(find.text('Meer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Niet ingevuld · we gaan uit van 36'), findsOneWidget);
+    await tester.tap(find.text('Handicap'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('handicap_veld')), '99');
+    await tester.pump();
+    expect(
+        tester.widget<FilledButton>(find.byKey(const Key('handicap_opslaan'))).onPressed,
+        isNull);
+    await tester.enterText(find.byKey(const Key('handicap_veld')), '14,2');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('handicap_opslaan')));
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+    expect(service.manualHandicap, 14.2);
+    expect(DrillGoals.handicap, 14.2);
+    expect(find.text('14,2'), findsOneWidget);
+    DrillGoals.handicap = 36;
+  });
+
+  testWidgets('drill detail: levels for your handicap and a "too easy" tip',
+      (tester) async {
+    await pump(tester);
+    await tester.tap(find.text('Drills').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Driver in de corridor'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('te_makkelijk')), findsOneWidget);
+    expect(find.textContaining('Te makkelijk? Maak de corridor half zo breed.'),
+        findsOneWidget);
+    expect(find.textContaining('Niveaus voor HCP 36: ★\u00a035% · ★★\u00a039% · ★★★\u00a044%'),
+        findsOneWidget);
+    expect(find.textContaining('Vul je handicap in onder Meer'), findsOneWidget);
+  });
+
+  testWidgets('summary after a session that reaches a level', (tester) async {
+    await pump(tester);
+    await doe(tester, service.start(DrillCatalog.byId('driver_corridor')));
+    for (var i = 0; i < 11; i++) {
+      await doe(tester, service.recordShot(hit: true));
+    }
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Raak'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.more_vert));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Afronden'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nieuw niveau: ★★★'), findsOneWidget);
+  });
+
+  testWidgets('backup: make a file, then restore it with merge', (tester) async {
+    tester.view.physicalSize = const Size(400, 860) * 3;
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    service = PracticeService(
+        repository: PracticeRepository(MemoryBackend()), random: Random(1));
+    final config = AppConfig();
+    await doe(tester, service.load());
+    String? bewaard;
+    await tester.pumpWidget(MaterialApp(
+      home: BackupScreen(
+        config: config,
+        service: service,
+        bewaarBestand: (json) async {
+          bewaard = json;
+          return SaveResult.shared;
+        },
+        kiesBestand: () async => bewaard,
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Back-up maken'), findsOneWidget);
+    expect(find.textContaining('zelf verantwoordelijk'), findsOneWidget);
+
+    await doe(tester, service.start(DrillCatalog.byId('driver_corridor')));
+    await doe(tester, service.recordShot(hit: true));
+    await doe(tester, service.finish());
+    await tester.tap(find.byKey(const Key('backup_maken')));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+    expect(bewaard, contains('"app": "shot_wizard"'));
+
+    // Remove the session, then bring it back with Replace: the file
+    // (made before the delete) is what counts.
+    await doe(tester, service.deleteSession(service.finished.single.id));
+    expect(service.finished, isEmpty);
+    await tester.tap(find.byKey(const Key('backup_terugzetten')));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+    expect(find.text('Samenvoegen'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('backup_vervangen')));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    await tester.pumpAndSettle();
+    expect(service.finished.length, 1);
+    expect(find.text('Back-up teruggezet'), findsOneWidget);
+  });
+
+  testWidgets('backup: a wrong file changes nothing', (tester) async {
+    service = PracticeService(
+        repository: PracticeRepository(MemoryBackend()), random: Random(1));
+    await doe(tester, service.load());
+    await tester.pumpWidget(MaterialApp(
+      home: BackupScreen(
+        config: AppConfig(),
+        service: service,
+        kiesBestand: () async => '{"versie":1,"rondes":[]}',
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('backup_terugzetten')));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+    expect(find.text('Ongeldig bestand — er is niets gewijzigd'), findsOneWidget);
   });
 
   testWidgets('Drills: a fixed distance can be set and reset', (tester) async {

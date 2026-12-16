@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../app_config.dart';
 import '../../models/practice_session.dart';
 import '../../services/practice_service.dart';
+import '../../services/practice_stats.dart';
 import '../../services/session_summary.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common/buttons.dart';
@@ -72,6 +73,9 @@ class SessionDetail extends StatelessWidget {
           return Scaffold(appBar: AppBar());
         }
         final sum = SessionSummary.of(sessie);
+        final nieuw = samenvatting
+            ? PracticeStats.newLevel(sessie.drill, service.finished, sessie.id)
+            : null;
         return Scaffold(
           appBar: AppBar(
             title: Text(samenvatting ? s.sessieKlaar : s.drillNaam(sessie.drill)),
@@ -114,6 +118,26 @@ class SessionDetail extends StatelessWidget {
                   ],
                 ),
               ),
+              if (samenvatting && nieuw != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: CardContainer(
+                    key: const Key('nieuw_niveau'),
+                    donker: d,
+                    child: Row(
+                      children: [
+                        Icon(Icons.emoji_events_outlined,
+                            color: AppKleuren.accent(d)),
+                        const SizedBox(width: 12),
+                        Text(s.nieuwNiveau(nieuw),
+                            style: TextStyle(
+                                color: AppKleuren.tekst(d),
+                                fontSize: AppMaten.fsGroot,
+                                fontWeight: FontWeight.w700)),
+                      ],
+                    ),
+                  ),
+                ),
               SectieKop(donker: d, tekst: s.resultaat),
               _Cijfers(config: config, sum: sum),
               SectieKop(donker: d, tekst: s.slagenKop),

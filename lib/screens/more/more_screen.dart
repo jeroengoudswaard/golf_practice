@@ -9,6 +9,8 @@ import '../../theme/app_theme.dart';
 import '../../widgets/common/tab_app_bar.dart';
 import '../../widgets/common/card_container.dart';
 import '../../widgets/common/dialogs.dart';
+import '../../models/drill_levels.dart';
+import 'backup_screen.dart';
 import 'bag_screen.dart';
 
 /// Tab 4: bag, display, storage and sync, about. One place for settings.
@@ -38,6 +40,60 @@ class MoreScreen extends StatelessWidget {
           SyncOutcome.alreadyRunning => s.syncBezig,
           SyncOutcome.failed || SyncOutcome.notCloud => s.syncMislukt,
         });
+  }
+
+  Future<void> _handicap(BuildContext context) async {
+    final s = config.strings;
+    final d = config.isDonker;
+    final veld = TextEditingController(
+        text: service.manualHandicap == null ? '' : s.hcp(service.manualHandicap!));
+    final uitkomst = await showDialog<(bool, double?)>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppKleuren.kaart(d),
+        title: Text(s.handicapVraag),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(s.handicapDialoogUitleg,
+                style: TextStyle(color: AppKleuren.tekstZacht(d))),
+            const SizedBox(height: 12),
+            TextField(
+              key: const Key('handicap_veld'),
+              controller: veld,
+              autofocus: true,
+              keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true, signed: true),
+              decoration: InputDecoration(
+                  labelText: s.handicapLabel, hintText: s.handicapHint),
+            ),
+          ],
+        ),
+        actions: [
+          if (service.manualHandicap != null)
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, (true, null)),
+                child: Text(s.wissen)),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: Text(s.annuleren)),
+          // Save is only active with a valid handicap: no error text needed.
+          ValueListenableBuilder<TextEditingValue>(
+            valueListenable: veld,
+            builder: (_, v, _) {
+              final h = DrillLevels.parseHandicap(v.text);
+              return FilledButton(
+                key: const Key('handicap_opslaan'),
+                onPressed: h == null ? null : () => Navigator.pop(ctx, (true, h)),
+                child: Text(s.opslaan),
+              );
+            },
+          ),
+        ],
+      ),
+    );
+    if (uitkomst == null) return;
+    await service.setHandicap(uitkomst.$2);
   }
 
   Widget _rij(
@@ -94,6 +150,12 @@ class MoreScreen extends StatelessWidget {
                           builder: (_) =>
                               BagScreen(config: config, service: service)),
                     )),
+            _rij(d,
+                icoon: Icons.emoji_events_outlined,
+                titel: s.handicapLabel,
+                uitleg: s.handicapUitleg(service.handicap, service.handicapSource),
+                rechts: Icon(Icons.chevron_right, color: AppKleuren.tekstMos(d)),
+                onTap: () => _handicap(context)),
           ]),
           SectieKop(donker: d, tekst: s.weergave),
           CardContainer(
@@ -171,6 +233,17 @@ class MoreScreen extends StatelessWidget {
                   titel: s.nuSynchroniseren,
                   uitleg: s.laatsteSync(service.lastSync),
                   onTap: service.busy ? null : () => _sync(context)),
+            _rij(d,
+                icoon: Icons.save_alt,
+                titel: s.backupKop,
+                uitleg: s.backupMakenUitleg,
+                rechts: Icon(Icons.chevron_right, color: AppKleuren.tekstMos(d)),
+                onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                          builder: (_) =>
+                              BackupScreen(config: config, service: service)),
+                    )),
           ]),
           SectieKop(donker: d, tekst: s.over),
           kaart([

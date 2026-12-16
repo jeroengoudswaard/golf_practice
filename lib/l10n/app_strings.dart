@@ -3,6 +3,7 @@ import '../models/drill.dart';
 import '../models/practice_shot.dart';
 import '../models/shot_shape.dart';
 import '../services/practice_recommendations.dart';
+import '../services/practice_service.dart';
 import '../services/practice_stats.dart';
 import '../services/sg_profile.dart';
 
@@ -464,6 +465,121 @@ class AppStrings {
   String get perVormKop => _t('Per vorm', 'By shape');
   String vaakstMis(ShapeMiss m) =>
       _t('Meestal: ${vormMis(m).toLowerCase()}', 'Most often: ${vormMis(m).toLowerCase()}');
+
+  // ── Handicap and levels ─────────────────────────────────────────────
+  String get handicapLabel => 'Handicap';
+
+  /// "14,2", or "+2" for a plus handicap (stored as -2).
+  String hcp(double h) =>
+      h < 0 ? '+${getal(-h)}' : getal(h);
+
+  String handicapUitleg(double h, HandicapSource bron) => switch (bron) {
+        HandicapSource.strokesGained =>
+          _t('${hcp(h)} · uit strokes_gained', '${hcp(h)} · from strokes_gained'),
+        HandicapSource.manual => hcp(h),
+        HandicapSource.assumed => _t('Niet ingevuld · we gaan uit van ${hcp(h)}',
+            'Not set · assuming ${hcp(h)}'),
+      };
+  String get handicapVraag => _t('Je handicap', 'Your handicap');
+  String get handicapHint => _t('Bijv. 14,2 of +1', 'E.g. 14.2 or +1');
+  String get handicapDialoogUitleg => _t(
+      'Je doelen en sterren per drill hangen van je handicap af. Ben je ingelogd, dan geldt de handicap uit je laatste strokes_gained-ronde.',
+      'Your targets and stars per drill depend on your handicap. When you are signed in, the handicap of your latest strokes_gained round applies.');
+  String get wissen => _t('Wissen', 'Clear');
+  String get hcpInvullenHint => _t(
+      'Vul je handicap in onder Meer voor doelen op jouw niveau.',
+      'Set your handicap in More for targets at your level.');
+
+  /// "★★☆".
+  String sterren(int n) => '${'★' * n}${'☆' * (3 - n)}';
+
+  /// A level target in the drill's own unit: "66%" or "1,2 m".
+  String niveauWaarde(Drill d, double v) => d.isMeasured
+      ? meters(v, green: uitslagOpGreen(d))
+      : '${(v * 100).round()}%';
+
+  /// "★ 50% · ★★ 58% · ★★★ 66%". Non-breaking spaces keep each level on
+  /// one line.
+  String niveauRij(Drill d, List<double> t) => [
+        for (var i = 0; i < t.length; i++)
+          '${'★' * (i + 1)}\u00a0${niveauWaarde(d, t[i]).replaceAll(' ', '\u00a0')}',
+      ].join(' · ');
+
+  String niveausVoor(double h) =>
+      _t('Niveaus voor HCP ${hcp(h)}', 'Levels for HCP ${hcp(h)}');
+
+  String volgendNiveau(Drill d, int sterren, double doel, double h) =>
+      sterren >= 3
+          ? _t('Hoogste niveau voor HCP ${hcp(h)}', 'Top level for HCP ${hcp(h)}')
+          : _t('Volgende: ${'★' * (sterren + 1)} bij ${niveauWaarde(d, doel)} (HCP ${hcp(h)})',
+              'Next: ${'★' * (sterren + 1)} at ${niveauWaarde(d, doel)} (HCP ${hcp(h)})');
+
+  String nieuwNiveau(int n) =>
+      _t('Nieuw niveau: ${sterren(n)}', 'New level: ${sterren(n)}');
+
+  static const _teMakkelijk = <String, (String, String)>{
+    'driver_corridor': ('Maak de corridor half zo breed.', 'Make the corridor half as wide.'),
+    'driver_shape_call': ('Roep de vorm pas als je al bij de bal staat.', 'Call the shape only once you stand over the ball.'),
+    'driver_shape_ladder': ('Wissel elke bal van club: driver, hout, ijzer.', 'Change club every ball: driver, wood, iron.'),
+    'driver_start_line': ('Zet een poort van twee stokken op 2 m voor de bal.', 'Put a gate of two sticks 2 m in front of the ball.'),
+    'woods_corridor': ('Sla vanaf de grond in plaats van van een tee.', 'Hit off the ground instead of off a tee.'),
+    'woods_target': ('Kies een kleiner doel, zoals één vlag.', 'Pick a smaller target, such as one flag.'),
+    'woods_carry': ('Sla elke bal met een andere club op dezelfde afstand.', 'Hit every ball with a different club to the same distance.'),
+    'irons_gate': ('Zet de poort smaller of verder weg.', 'Make the gate narrower or move it further away.'),
+    'irons_shape_call': ('Sla ook een hoge en een lage bal: vier vormen in plaats van twee.', 'Add a high and a low ball: four shapes instead of two.'),
+    'irons_carry': ('Sla elke trede met één club minder.', 'Hit every step with one club less.'),
+    'wedge_random': ('Gebruik één wedge voor alle afstanden.', 'Use one wedge for every distance.'),
+    'wedge_ladder': ('Ga in stappen van 5 m in plaats van 10.', 'Use steps of 5 m instead of 10.'),
+    'wedge_three': ('Leg een handdoek neer als landingsplek.', 'Put down a towel as your landing spot.'),
+    'chip_25m': ('Chip uit het rough of van een kale lie.', 'Chip from the rough or a bare lie.'),
+    'chip_landing': ('Kies een landingsplek die maar een handdoek groot is.', 'Pick a landing spot no bigger than a towel.'),
+    'chip_slope': ('Chip bergaf naar een hole met break.', 'Chip downhill to a hole with break.'),
+    'putt_lag': ('Leg een tee 30 cm achter de hole: langer mag niet.', 'Put a tee 30 cm behind the hole: longer is not allowed.'),
+    'putt_pressure': ('Begin opnieuw na elke mis.', 'Start again after every miss.'),
+    'putt_random': ('Kies een hole met veel break.', 'Pick a hole with plenty of break.'),
+  };
+
+  /// One way to make a built-in drill harder. Null for own drills.
+  String? teMakkelijk(Drill d) {
+    final t = _teMakkelijk[d.id];
+    return t == null ? null : _t('Te makkelijk? ${t.$1}', 'Too easy? ${t.$2}');
+  }
+
+  // ── Backup ──────────────────────────────────────────────────────────
+  String get backupKop => _t('Back-up', 'Backup');
+  String get backupMaken => _t('Back-up maken', 'Make a backup');
+  String get backupMakenUitleg => _t(
+      'Al je sessies, drills en instellingen in één bestand bewaren',
+      'Save all your sessions, drills and settings in one file');
+  String get backupTerugzetten => _t('Back-up terugzetten', 'Restore a backup');
+  String get backupTerugzettenUitleg => _t(
+      'Sessies en instellingen uit een back-upbestand laden',
+      'Load sessions and settings from a backup file');
+  String get backupWaarschuwing => _t(
+      'Je bent zelf verantwoordelijk voor je back-ups. Maak er regelmatig een via Meer.',
+      'You are responsible for your own backups. Make one regularly via More.');
+  String backupOpgeslagenIn(String map) => _t(
+      'Back-up opgeslagen in $map', 'Backup saved to $map');
+  String get backupMislukt => _t('Back-up maken mislukt', 'Making a backup failed');
+  String get bestandkiezerNiet =>
+      _t('Bestandskiezer niet beschikbaar', 'File picker unavailable');
+  String get bestandLezenMislukt => _t('Bestand lezen mislukt', 'Could not read file');
+  String get ongeldigBestand => _t('Ongeldig bestand — er is niets gewijzigd',
+      'Invalid file — nothing was changed');
+  String terugzettenUitleg(int inBestand, int overgeslagen, int huidig) => _t(
+      'Het bestand bevat ${sessies(inBestand)}${overgeslagen > 0 ? ' ($overgeslagen onleesbaar, overgeslagen)' : ''}. '
+          'Je hebt nu ${sessies(huidig)}.\n\n'
+          'Samenvoegen: alles uit beide; je huidige instellingen blijven.\n'
+          'Vervangen: alleen wat in het bestand staat, ook de instellingen.',
+      'The file holds ${sessies(inBestand)}${overgeslagen > 0 ? ' ($overgeslagen unreadable, skipped)' : ''}. '
+          'You now have ${sessies(huidig)}.\n\n'
+          'Merge: everything from both; your current settings stay.\n'
+          'Replace: only what is in the file, settings included.');
+  String get samenvoegen => _t('Samenvoegen', 'Merge');
+  String get vervangen => _t('Vervangen', 'Replace');
+  String get backupTeruggezet => _t('Back-up teruggezet', 'Backup restored');
+  String get terugzettenMislukt =>
+      _t('Terugzetten mislukt — er is niets gewijzigd', 'Restore failed — nothing was changed');
 
   // ── Summary / history ───────────────────────────────────────────────
   String get sessieKlaar => _t('Sessie klaar', 'Session done');

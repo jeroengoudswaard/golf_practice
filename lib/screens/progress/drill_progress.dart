@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../app_config.dart';
 import '../../l10n/app_strings.dart';
 import '../../models/drill_goals.dart';
+import '../../models/drill_levels.dart';
 import '../../models/shot_shape.dart';
 import '../../services/practice_service.dart';
 import '../../services/practice_stats.dart';
@@ -47,6 +48,10 @@ class DrillProgress extends StatelessWidget {
         final p = PracticeStats.progress(drill, stats);
         final trend = PracticeStats.trendFor(alle, drillId);
         final punten = PracticeStats.sessionPoints(alle, drillId);
+        final niveaus = DrillLevels.targets(drillId, DrillGoals.handicap);
+        final sterren = p == null || niveaus == null
+            ? null
+            : DrillLevels.stars(drillId, p.value, DrillGoals.handicap);
         final vormen = drill.shape
             ? ShapeStats.of(sessies, drillId)
             : const <ShotShape, ShapeResult>{};
@@ -67,11 +72,30 @@ class DrillProgress extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(p == null ? s.nogTeWeinig(stats.shots) : s.metriek(p),
-                        style: TextStyle(
-                            color: AppKleuren.tekst(d),
-                            fontSize: AppMaten.fsTitel,
-                            fontWeight: FontWeight.w800)),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                              p == null ? s.nogTeWeinig(stats.shots) : s.metriek(p),
+                              style: TextStyle(
+                                  color: AppKleuren.tekst(d),
+                                  fontSize: AppMaten.fsTitel,
+                                  fontWeight: FontWeight.w800)),
+                        ),
+                        if (sterren != null)
+                          Text(s.sterren(sterren),
+                              key: const Key('sterren'),
+                              style: TextStyle(
+                                  color: AppKleuren.accent(d),
+                                  fontSize: AppMaten.fsTitel,
+                                  letterSpacing: 2)),
+                      ],
+                    ),
+                    if (sterren != null)
+                      Text(
+                          s.volgendNiveau(drill, sterren,
+                              niveaus![sterren.clamp(0, 2)], DrillGoals.handicap),
+                          style: TextStyle(color: AppKleuren.tekstZacht(d))),
                     if (p != null)
                       Text(s.doelTekst(p),
                           style: TextStyle(

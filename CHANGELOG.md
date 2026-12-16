@@ -5,6 +5,15 @@
 New design in the style of Gym Tracker, and all items of the roadmap.
 
 ### Added
+- Levels per drill based on your handicap: ★ normal for your handicap,
+  ★★ like four strokes better, ★★★ like eight strokes better. Your default
+  goal is ★★; an own goal still wins. Stars on the drill page, the progress
+  page and the session summary ("New level").
+- Handicap in More, or from your latest strokes_gained round when signed in.
+  Without a handicap, HCP 36 is assumed.
+- "Too easy?" tip on every built-in drill.
+- Backup as in strokes_gained (More → Backup): one file with sessions, own
+  drills, goals, distances, bag and settings; restore with Merge or Replace.
 - Shape drills: "Driver: call the shape" and "Irons: call the shape" (the app
   calls fade or draw for every ball) and "Driver shape ladder" (max fade, fade,
   straight, draw, max draw). One tap per ball: Hit, or what went wrong (wrong
