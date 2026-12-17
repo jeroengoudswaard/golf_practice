@@ -78,8 +78,10 @@ jobs:
           echo "apk=true" >> "$GITHUB_OUTPUT"
 
       - name: Build APK
+        id: apk
         if: steps.signing.outputs.apk == 'true'
-        # Een mislukte APK mag het publiceren van de web-app niet blokkeren.
+        # Een mislukte APK mag het publiceren van de web-app niet blokkeren;
+        # de laatste stap laat de run dan alsnog mislukken.
         continue-on-error: true
         run: |
           # Drop a local org.gradle.java.home pin (if any) so Gradle uses the
@@ -106,3 +108,9 @@ jobs:
 
           # Redeploy the site so it picks up the new web build.
           gh api "repos/$SITE_REPO/dispatches" -f event_type=app-released
+
+      - name: Fail if the APK build failed
+        if: steps.apk.outcome == 'failure'
+        run: |
+          echo "::error::De APK-build is mislukt; alleen de web-app is gepubliceerd. Zie de stap 'Build APK'."
+          exit 1
