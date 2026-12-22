@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.1 - 2026-12-22
+
+### Fixed
+- Android: Google sign-in and sync work in the app (own app ID
+  nl.goudswaard.shot_wizard and release signing). The app installs next to
+  the old test version; move your sessions with More → Backup.
+
 ## 0.5.0 - 2026-12-15
 
 New design in the style of Gym Tracker, and all items of the roadmap.
