@@ -112,6 +112,10 @@ class PracticeService extends ChangeNotifier {
     notifyListeners();
   }
   DateTime? lastSync;
+
+  /// Why the last [chooseStorage] failed (the error text), for the message
+  /// on screen; null when it succeeded or Firebase is not available.
+  String? lastStorageError;
   List<PracticeRecommendation>? _recs;
 
   bool get cloudAvailable => _cloudFactory != null;
@@ -611,6 +615,7 @@ class PracticeService extends ChangeNotifier {
       });
 
   Future<bool> chooseStorage(StorageChoice choice) async {
+    lastStorageError = null;
     if (choice == storage) return true;
     final cloud = _cloud;
     try {
@@ -630,7 +635,11 @@ class PracticeService extends ChangeNotifier {
         });
       }
       return true;
-    } catch (_) {
+    } catch (e) {
+      debugPrint('Changing storage failed: $e');
+      final tekst = '$e';
+      lastStorageError =
+          tekst.length > 300 ? '${tekst.substring(0, 300)}…' : tekst;
       return false;
     }
   }

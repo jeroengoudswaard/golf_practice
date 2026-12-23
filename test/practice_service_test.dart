@@ -239,6 +239,10 @@ void main() {
     await service.load();
     expect(await service.chooseStorage(StorageChoice.google), isFalse);
     expect(service.storage, StorageChoice.local);
+    expect(service.lastStorageError, isNotNull);
+    cloud.failSignIn = false;
+    expect(await service.chooseStorage(StorageChoice.google), isTrue);
+    expect(service.lastStorageError, isNull);
   });
 
   test('without Firebase, cloud storage is refused', () async {

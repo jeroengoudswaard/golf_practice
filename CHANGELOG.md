@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.2 - 2026-12-23
+
+### Fixed
+- Android: trying Google sign-in again after a failure works (Google sign-in
+  is set up once per app run).
+- "Storage not changed" now says why, so a failed sign-in or sync can be
+  traced.
+
 ## 0.5.1 - 2026-12-22
 
 ### Fixed

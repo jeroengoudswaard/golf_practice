@@ -24,8 +24,14 @@ class MoreScreen extends StatelessWidget {
     final s = config.strings;
     final ok = await service.chooseStorage(keuze);
     if (!ok && context.mounted) {
-      toonMelding(context,
-          service.cloudAvailable ? s.opslagNietGewijzigd : s.cloudNietBeschikbaar);
+      final fout = service.lastStorageError;
+      toonMelding(
+          context,
+          !service.cloudAvailable
+              ? s.cloudNietBeschikbaar
+              : fout == null
+                  ? s.opslagNietGewijzigd
+                  : '${s.opslagNietGewijzigd}: $fout');
     }
   }
 

@@ -19,6 +19,7 @@ class FirebaseCloud implements CloudGateway {
   final FirebaseFirestore _firestore;
   final FirebaseAuth _auth;
   bool _busy = false;
+  bool _googleReady = false;
 
   static const String _serverClientId =
       '1005673927948-j757a2js01ruameonek6mpmairran0jr.apps.googleusercontent.com';
@@ -41,7 +42,12 @@ class FirebaseCloud implements CloudGateway {
       throw UnsupportedError('Google sign-in works on Android and the web');
     }
     final google = gsi.GoogleSignIn.instance;
-    await google.initialize(serverClientId: _serverClientId);
+    // initialize() may be called only once per app run; a second call
+    // gives undefined behaviour, so a retry after a failure broke too.
+    if (!_googleReady) {
+      await google.initialize(serverClientId: _serverClientId);
+      _googleReady = true;
+    }
     final account = await google.authenticate();
     final token = account.authentication.idToken;
     if (token == null) throw StateError('No Google ID token');
