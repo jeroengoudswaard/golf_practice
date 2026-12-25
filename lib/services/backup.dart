@@ -11,6 +11,7 @@ class BackupSettings {
     this.taal,
     this.yards,
     this.handicap,
+    this.handicapZelf,
     this.bag,
     this.customDrills,
     this.goals,
@@ -21,6 +22,9 @@ class BackupSettings {
   final String? modus, taal;
   final bool? yards;
   final double? handicap;
+
+  /// "Choose my own handicap" (More).
+  final bool? handicapZelf;
   final List<String>? bag;
   final List<Drill>? customDrills;
   final Map<String, double>? goals, distances;
@@ -30,6 +34,7 @@ class BackupSettings {
         if (taal != null) 'taal': taal,
         if (yards != null) 'yards': yards,
         if (handicap != null) 'handicap': handicap,
+        if (handicapZelf != null) 'handicapZelf': handicapZelf,
         if (bag != null) 'tas': bag,
         if (customDrills != null)
           'eigenDrills': customDrills!.map((d) => d.toJson()).toList(),
@@ -147,6 +152,8 @@ class Backup {
         handicap: h is num && h.isFinite && h >= -10 && h <= 54
             ? h.toDouble()
             : null,
+        handicapZelf:
+            m['handicapZelf'] is bool ? m['handicapZelf'] as bool : null,
         bag: m['tas'] is List
             ? [for (final c in m['tas'] as List) if (c is String) c]
             : null,

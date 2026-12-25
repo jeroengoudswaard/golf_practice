@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart' as gsi;
 
+import '../models/drill_levels.dart';
 import '../models/practice_session.dart';
 import '../storage/practice_repository.dart';
 import 'cloud.dart';
@@ -117,5 +118,21 @@ class FirebaseCloud implements CloudGateway {
       if (data is Map) rounds.add(Map<String, dynamic>.from(data));
     }
     return rounds;
+  }
+
+  @override
+  Future<double?> loadStrokesGainedHandicap() async {
+    final user = _googleUser();
+    final doc = await _firestore
+        .collection('users')
+        .doc(user.uid)
+        .collection('profiel')
+        .doc('speler')
+        .get();
+    final value = doc.data()?['berekend'];
+    if (value is! num || !value.isFinite) return null;
+    final h = value.toDouble();
+    if (h < DrillLevels.minHandicap || h > DrillLevels.maxHandicap) return null;
+    return h;
   }
 }

@@ -476,6 +476,9 @@ class AppStrings {
   String handicapUitleg(double h, HandicapSource bron) => switch (bron) {
         HandicapSource.strokesGained =>
           _t('${hcp(h)} · uit strokes_gained', '${hcp(h)} · from strokes_gained'),
+        HandicapSource.latestRound => _t(
+            '${hcp(h)} · uit je laatste strokes_gained-ronde',
+            '${hcp(h)} · from your latest strokes_gained round'),
         HandicapSource.manual => hcp(h),
         HandicapSource.assumed => _t('Niet ingevuld · we gaan uit van ${hcp(h)}',
             'Not set · assuming ${hcp(h)}'),
@@ -483,8 +486,13 @@ class AppStrings {
   String get handicapVraag => _t('Je handicap', 'Your handicap');
   String get handicapHint => _t('Bijv. 14,2 of +1', 'E.g. 14.2 or +1');
   String get handicapDialoogUitleg => _t(
-      'Je doelen en sterren per drill hangen van je handicap af. Ben je ingelogd, dan geldt de handicap uit je laatste strokes_gained-ronde.',
-      'Your targets and stars per drill depend on your handicap. When you are signed in, the handicap of your latest strokes_gained round applies.');
+      'Je doelen en sterren per drill hangen van je handicap af. Ben je ingelogd, dan geldt de handicap die strokes_gained uitrekent, tenzij "Zelf handicap kiezen" aan staat.',
+      'Your targets and stars per drill depend on your handicap. When you are signed in, the handicap strokes_gained calculates applies, unless "Choose my own handicap" is on.');
+  String get handicapZelfLabel =>
+      _t('Zelf handicap kiezen', 'Choose my own handicap');
+  String get handicapZelfUitleg => _t(
+      'Gebruik je eigen handicap in plaats van die uit strokes_gained.',
+      'Use your own handicap instead of the one from strokes_gained.');
   String get wissen => _t('Wissen', 'Clear');
   String get hcpInvullenHint => _t(
       'Vul je handicap in onder Meer voor doelen op jouw niveau.',

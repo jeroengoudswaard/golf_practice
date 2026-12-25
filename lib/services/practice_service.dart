@@ -33,8 +33,10 @@ enum SyncOutcome { done, alreadyRunning, failed, notCloud }
 /// sync. Screens listen to it (ListenableBuilder) and call its actions;
 /// they never touch storage themselves. Same role as WorkoutService and
 /// StorageService in gym_tracker.
-/// Where the handicap for the levels comes from.
-enum HandicapSource { strokesGained, manual, assumed }
+/// Where the handicap for the levels comes from: the handicap strokes_gained
+/// calculated, the handicap of the latest strokes_gained round, the one the
+/// player typed, or the assumed HCP 36.
+enum HandicapSource { strokesGained, latestRound, manual, assumed }
 
 class PracticeService extends ChangeNotifier {
   PracticeService({
@@ -60,6 +62,8 @@ class PracticeService extends ChangeNotifier {
   static const String sgKey = 'shot_wizard_sg_profile_v1';
   static const String lastSyncKey = 'shot_wizard_last_sync_v1';
   static const String handicapKey = 'shot_wizard_handicap_v1';
+  static const String profileHandicapKey = 'shot_wizard_profile_handicap_v1';
+  static const String handicapZelfKey = 'shot_wizard_handicap_zelf_v1';
 
   // ── State ────────────────────────────────────────────────────────────
   bool loaded = false;
@@ -80,20 +84,51 @@ class PracticeService extends ChangeNotifier {
   /// The handicap the player typed in More, if any.
   double? manualHandicap;
 
-  /// strokes_gained (latest round) wins over the manual handicap; without
-  /// either, HCP 36 is assumed.
-  double get handicap =>
-      sg?.handicap ?? manualHandicap ?? DrillLevels.defaultHandicap;
+  /// The handicap strokes_gained calculated from the latest rounds
+  /// (users/{uid}/profiel/speler). Cached apart from [sg], so it also works
+  /// without rounds.
+  double? profileHandicap;
 
-  HandicapSource get handicapSource => sg?.handicap != null
-      ? HandicapSource.strokesGained
-      : manualHandicap != null
-          ? HandicapSource.manual
-          : HandicapSource.assumed;
+  /// "Choose my own handicap": the typed handicap wins over strokes_gained.
+  bool handicapZelf = false;
+
+  /// With [handicapZelf] on, the typed handicap. Otherwise the calculated
+  /// handicap from strokes_gained, then the latest round's, then the typed
+  /// one; without any, HCP 36 is assumed.
+  double get handicap => switch (handicapSource) {
+        HandicapSource.strokesGained => profileHandicap!,
+        HandicapSource.latestRound => sg!.handicap!,
+        HandicapSource.manual => manualHandicap!,
+        HandicapSource.assumed => DrillLevels.defaultHandicap,
+      };
+
+  HandicapSource get handicapSource {
+    if (handicapZelf && manualHandicap != null) return HandicapSource.manual;
+    if (profileHandicap != null) return HandicapSource.strokesGained;
+    if (sg?.handicap != null) return HandicapSource.latestRound;
+    if (manualHandicap != null) return HandicapSource.manual;
+    return HandicapSource.assumed;
+  }
+
+  /// A handicap from strokes_gained is known (calculated or latest round).
+  bool get hasStrokesGainedHandicap =>
+      profileHandicap != null || sg?.handicap != null;
+
+  /// Turning it on needs a typed handicap.
+  Future<void> setHandicapZelf(bool value) async {
+    if (value && manualHandicap == null) {
+      throw StateError('Set a handicap first');
+    }
+    final p = await SharedPreferences.getInstance();
+    await p.setBool(handicapZelfKey, value);
+    handicapZelf = value;
+    _applyHandicap();
+    notifyListeners();
+  }
 
   void _applyHandicap() => DrillGoals.handicap = handicap;
 
-  /// [value] null removes the manual handicap.
+  /// [value] null removes the manual handicap and turns [handicapZelf] off.
   Future<void> setHandicap(double? value) async {
     if (value != null &&
         (!value.isFinite ||
@@ -104,6 +139,8 @@ class PracticeService extends ChangeNotifier {
     final p = await SharedPreferences.getInstance();
     if (value == null) {
       await p.remove(handicapKey);
+      await p.setBool(handicapZelfKey, false);
+      handicapZelf = false;
     } else {
       await p.setDouble(handicapKey, value);
     }
@@ -232,10 +269,13 @@ class PracticeService extends ChangeNotifier {
           ? null
           : SgProfile.fromJson(jsonDecode(raw) as Map<String, dynamic>);
       manualHandicap = p.getDouble(handicapKey);
+      profileHandicap = p.getDouble(profileHandicapKey);
+      handicapZelf = p.getBool(handicapZelfKey) ?? false;
       final last = p.getString(lastSyncKey);
       lastSync = last == null ? null : DateTime.tryParse(last);
     } catch (_) {
       sg = null;
+      profileHandicap = null;
     }
   }
 
@@ -562,6 +602,7 @@ class PracticeService extends ChangeNotifier {
         taal: taal,
         yards: yards,
         handicap: manualHandicap,
+        handicapZelf: handicapZelf,
         bag: bag,
         customDrills: customDrills,
         goals: Map<String, double>.of(DrillGoals.custom),
@@ -599,9 +640,14 @@ class PracticeService extends ChangeNotifier {
           bag = await ClubBagService.load();
         }
         if (s.handicap != null && (replace || manualHandicap == null)) {
+          // The switch goes with the handicap it belongs to; a file without
+          // the switch means off.
+          final zelf = s.handicapZelf ?? false;
           final p = await SharedPreferences.getInstance();
           await p.setDouble(handicapKey, s.handicap!);
+          await p.setBool(handicapZelfKey, zelf);
           manualHandicap = s.handicap;
+          handicapZelf = zelf;
         }
         _applyHandicap();
         await _reload();
@@ -680,6 +726,12 @@ class PracticeService extends ChangeNotifier {
       debugPrint('strokes_gained rounds not available: $e');
     }
     try {
+      // A missing profile clears the cache; a read error keeps it.
+      profileHandicap = await cloud.loadStrokesGainedHandicap();
+    } catch (e) {
+      debugPrint('strokes_gained handicap not available: $e');
+    }
+    try {
       final p = await SharedPreferences.getInstance();
       await p.setString(lastSyncKey, lastSync!.toIso8601String());
       final profile = sg;
@@ -687,6 +739,12 @@ class PracticeService extends ChangeNotifier {
         await p.remove(sgKey);
       } else {
         await p.setString(sgKey, jsonEncode(profile.toJson()));
+      }
+      final h = profileHandicap;
+      if (h == null) {
+        await p.remove(profileHandicapKey);
+      } else {
+        await p.setDouble(profileHandicapKey, h);
       }
     } catch (_) {
       // Only caches.

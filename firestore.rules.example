@@ -12,3 +12,10 @@ service cloud.firestore {
 // Shot Wizard also READS users/{uid}/rondes (strokes_gained rounds) for the
 // "On the course" card. The existing strokes_gained rule for that path
 // already allows the signed-in owner to read it; no change is needed there.
+// Shot Wizard also READS users/{uid}/profiel/speler (the handicap
+// strokes_gained calculates). strokes_gained writes it; its rule is in the
+// CLAUDE.md of strokes_gained:
+//   match /users/{userId}/profiel/{doc} {
+//     allow read, write: if request.auth != null && request.auth.uid == userId;
+//   }
+// Without that rule Shot Wizard falls back to the latest round's handicap.

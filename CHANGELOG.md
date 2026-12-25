@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.0 - 2026-12-25
+
+### Added
+- "Choose my own handicap" in More: your own handicap wins over the one from
+  strokes_gained. Turning it on without a handicap asks for one first;
+  clearing the handicap turns it off. Backups include the switch.
+
+### Changed
+- The handicap from strokes_gained is now the one strokes_gained calculates
+  from your latest 20 rounds, instead of the handicap of your newest round.
+  It also works without rounds. Until strokes_gained shares it, the newest
+  round's handicap is used as before.
+
 ## 0.5.2 - 2026-12-23
 
 ### Fixed

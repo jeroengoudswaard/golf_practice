@@ -354,6 +354,48 @@ void main() {
     DrillGoals.handicap = 36;
   });
 
+  testWidgets('"Zelf handicap kiezen": asks a handicap first, cancel keeps it off',
+      (tester) async {
+    await pump(tester);
+    await tester.tap(find.text('Meer'));
+    await tester.pumpAndSettle();
+    Switch schakelaar() => tester.widget<Switch>(find.descendant(
+        of: find.byKey(const Key('handicap_zelf')),
+        matching: find.byType(Switch)));
+    expect(schakelaar().value, isFalse);
+
+    // No handicap yet: the dialog opens; cancel keeps the switch off.
+    await tester.tap(find.byKey(const Key('handicap_zelf')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('handicap_veld')), findsOneWidget);
+    await tester.tap(find.text('Annuleren'));
+    await tester.pumpAndSettle();
+    expect(schakelaar().value, isFalse);
+
+    // Save a handicap: the switch turns on.
+    await tester.tap(find.byKey(const Key('handicap_zelf')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('handicap_veld')), '18');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('handicap_opslaan')));
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+    expect(service.handicapZelf, isTrue);
+    expect(schakelaar().value, isTrue);
+
+    // Clear in the dialog: the switch goes off.
+    await tester.tap(find.text('Handicap'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Wissen'));
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+    expect(service.manualHandicap, isNull);
+    expect(schakelaar().value, isFalse);
+    DrillGoals.handicap = 36;
+  });
+
   testWidgets('drill detail: levels for your handicap and a "too easy" tip',
       (tester) async {
     await pump(tester);
@@ -530,6 +572,8 @@ void main() {
     await pump(tester);
     await tester.tap(find.text('Meer'));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+        find.text('Cloud is op dit platform niet beschikbaar.'), 200);
     expect(find.text('Cloud is op dit platform niet beschikbaar.'),
         findsOneWidget);
   });

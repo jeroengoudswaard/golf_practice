@@ -14,4 +14,10 @@ abstract class CloudGateway {
 
   /// The player's strokes_gained rounds (JSON maps), newest first.
   Future<List<Map<String, dynamic>>> loadStrokesGainedRounds();
+
+  /// The handicap strokes_gained calculated from the latest 20 rounds
+  /// (users/{uid}/profiel/speler, field 'berekend'). Null when there is no
+  /// such document or its value is not a usable handicap; throws when it
+  /// cannot be read.
+  Future<double?> loadStrokesGainedHandicap();
 }

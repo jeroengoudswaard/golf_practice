@@ -48,7 +48,8 @@ class MoreScreen extends StatelessWidget {
         });
   }
 
-  Future<void> _handicap(BuildContext context) async {
+  /// Opens the handicap dialog. Returns true when a handicap was saved.
+  Future<bool> _handicap(BuildContext context) async {
     final s = config.strings;
     final d = config.isDonker;
     final veld = TextEditingController(
@@ -98,8 +99,18 @@ class MoreScreen extends StatelessWidget {
         ],
       ),
     );
-    if (uitkomst == null) return;
+    if (uitkomst == null) return false;
+    // Clearing also turns "Choose my own handicap" off.
     await service.setHandicap(uitkomst.$2);
+    return uitkomst.$2 != null;
+  }
+
+  Future<void> _zetHandicapZelf(BuildContext context, bool aan) async {
+    if (aan && service.manualHandicap == null) {
+      // Without a typed handicap, ask for one first; cancel keeps it off.
+      if (!await _handicap(context)) return;
+    }
+    await service.setHandicapZelf(aan);
   }
 
   Widget _rij(
@@ -156,12 +167,32 @@ class MoreScreen extends StatelessWidget {
                           builder: (_) =>
                               BagScreen(config: config, service: service)),
                     )),
-            _rij(d,
-                icoon: Icons.emoji_events_outlined,
-                titel: s.handicapLabel,
-                uitleg: s.handicapUitleg(service.handicap, service.handicapSource),
-                rechts: Icon(Icons.chevron_right, color: AppKleuren.tekstMos(d)),
-                onTap: () => _handicap(context)),
+            () {
+              // With the switch off, a handicap from strokes_gained is shown
+              // but not editable; the typed handicap stays saved.
+              final bewerkbaar =
+                  service.handicapZelf || !service.hasStrokesGainedHandicap;
+              return _rij(d,
+                  icoon: Icons.emoji_events_outlined,
+                  titel: s.handicapLabel,
+                  uitleg: s.handicapUitleg(
+                      service.handicap, service.handicapSource),
+                  rechts: bewerkbaar
+                      ? Icon(Icons.chevron_right, color: AppKleuren.tekstMos(d))
+                      : null,
+                  onTap: bewerkbaar ? () => _handicap(context) : null);
+            }(),
+            SwitchListTile(
+              key: const Key('handicap_zelf'),
+              secondary: Icon(Icons.edit_outlined, color: AppKleuren.accent(d)),
+              title: Text(s.handicapZelfLabel,
+                  style: TextStyle(
+                      color: AppKleuren.tekst(d), fontWeight: FontWeight.w600)),
+              subtitle: Text(s.handicapZelfUitleg,
+                  style: TextStyle(color: AppKleuren.tekstZacht(d))),
+              value: service.handicapZelf,
+              onChanged: (v) => _zetHandicapZelf(context, v),
+            ),
           ]),
           SectieKop(donker: d, tekst: s.weergave),
           CardContainer(
