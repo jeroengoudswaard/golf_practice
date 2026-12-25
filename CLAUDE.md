@@ -9,14 +9,14 @@ omdat `sg.handicap` voorgaat op `manualHandicap`.
 ### Contract met strokes_gained (zelfde Firebase-project)
 
 Document `users/{uid}/profiel/speler`:
-`{ "ingevuld": number?, "berekend": number?, "bijgewerkt": timestamp }`
-Golf Practice **leest alleen** en gebruikt `ingevuld`. (`berekend` is de uit
-rondes berekende handicap; wil je die, dan is dit de enige plek die wijzigt.)
+`{ "berekend": number, "bijgewerkt": timestamp }`
+Golf Practice **leest alleen**. `berekend` is de door strokes_gained uit de
+laatste 20 rondes berekende handicap.
 
 ### Volgorde
 
 - Schakelaar **aan**: `manualHandicap`.
-- Schakelaar **uit** (standaard): `profiel.ingevuld` → handicap van de laatste
+- Schakelaar **uit** (standaard): `profiel.berekend` → handicap van de laatste
   ronde → `manualHandicap` → 36.
 
 ### Werk
@@ -48,7 +48,7 @@ rondes berekende handicap; wil je die, dan is dit de enige plek die wijzigt.)
 
 ### Tests (`test/practice_service_test.dart`, `levels_test.dart`)
 
-- Uit: `profiel.ingevuld` gaat voor de laatste ronde en voor de eigen waarde.
+- Uit: `profiel.berekend` gaat voor de laatste ronde en voor de eigen waarde.
 - Uit zonder profieldocument: gedrag als nu.
 - Aan: de eigen waarde wint, ook na een sync; blijft zo na herstarten.
 - Backup en herstel nemen de schakelaar mee.
