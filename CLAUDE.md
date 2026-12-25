@@ -1,6 +1,6 @@
 # Golf Practice (Shot Wizard)
 
-## Handicap: juiste waarde en zelf kiezen (nog niet gebouwd)
+## Handicap: juiste waarde en zelf kiezen (gebouwd in 0.6.0)
 
 Probleem: `SgProfile.fromRounds` neemt `handicapIndex` uit de strokes_gained-ronde
 met de nieuwste datum. Dat is niet de huidige handicap. Zelf invullen helpt niet,

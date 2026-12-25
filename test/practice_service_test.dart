@@ -23,6 +23,8 @@ class FakeCloud implements CloudGateway {
   int syncs = 0;
   bool busy = false;
   List<Map<String, dynamic>> rounds = [];
+  double? profileHandicap;
+  bool failProfile = false;
 
   @override
   Future<void> signIn() async {
@@ -42,6 +44,12 @@ class FakeCloud implements CloudGateway {
 
   @override
   Future<List<Map<String, dynamic>>> loadStrokesGainedRounds() async => rounds;
+
+  @override
+  Future<double?> loadStrokesGainedHandicap() async {
+    if (failProfile) throw StateError('offline');
+    return profileHandicap;
+  }
 }
 
 void main() {
@@ -411,9 +419,97 @@ void main() {
       await service.setHandicap(20);
       await service.chooseStorage(StorageChoice.google);
       expect(service.handicap, 11.8);
-      expect(service.handicapSource, HandicapSource.strokesGained);
+      expect(service.handicapSource, HandicapSource.latestRound);
       expect(service.manualHandicap, 20);
       expect(DrillGoals.handicap, 11.8);
+    });
+
+    test('off: the calculated handicap wins over the latest round and own',
+        () async {
+      cloud.rounds = [
+        {'datum': '2026-12-01', 'handicapIndex': 11.8, 'holes': []},
+      ];
+      cloud.profileHandicap = 13.4;
+      final service = make();
+      await service.load();
+      await service.setHandicap(20);
+      await service.chooseStorage(StorageChoice.google);
+      expect(service.handicapZelf, isFalse);
+      expect(service.handicap, 13.4);
+      expect(service.handicapSource, HandicapSource.strokesGained);
+      expect(DrillGoals.handicap, 13.4);
+
+      // Cached: also after a restart, before any sync.
+      cloud.failProfile = true;
+      final again = make();
+      await again.load();
+      expect(again.handicap, 13.4);
+    });
+
+    test('the calculated handicap works without rounds', () async {
+      cloud.profileHandicap = 9.1;
+      final service = make();
+      await service.load();
+      await service.chooseStorage(StorageChoice.google);
+      expect(service.sg, isNull);
+      expect(service.handicap, 9.1);
+    });
+
+    test('a read error keeps the cached handicap; a missing profile clears it',
+        () async {
+      cloud.profileHandicap = 13.4;
+      final service = make();
+      await service.load();
+      await service.chooseStorage(StorageChoice.google);
+      cloud.failProfile = true;
+      expect(await service.syncNow(), SyncOutcome.done);
+      expect(service.handicap, 13.4);
+      cloud.failProfile = false;
+      cloud.profileHandicap = null;
+      await service.syncNow();
+      expect(service.profileHandicap, isNull);
+      expect(service.handicapSource, HandicapSource.assumed);
+      final again = make();
+      await again.load();
+      expect(again.profileHandicap, isNull);
+    });
+
+    test('on: the own handicap wins, also after a sync and a restart',
+        () async {
+      cloud.profileHandicap = 13.4;
+      final service = make();
+      await service.load();
+      await service.chooseStorage(StorageChoice.google);
+      await service.setHandicap(18);
+      await service.setHandicapZelf(true);
+      expect(service.handicap, 18);
+      expect(service.handicapSource, HandicapSource.manual);
+      await service.syncNow();
+      expect(service.handicap, 18);
+      expect(DrillGoals.handicap, 18);
+
+      final again = make();
+      await again.load();
+      expect(again.handicapZelf, isTrue);
+      expect(again.handicap, 18);
+
+      // Off again: strokes_gained applies; the own handicap stays saved.
+      await again.setHandicapZelf(false);
+      expect(again.handicap, 13.4);
+      expect(again.manualHandicap, 18);
+    });
+
+    test('the switch needs an own handicap; clearing turns it off', () async {
+      final service = make();
+      await service.load();
+      expect(() => service.setHandicapZelf(true), throwsStateError);
+      await service.setHandicap(18);
+      await service.setHandicapZelf(true);
+      await service.setHandicap(null);
+      expect(service.handicapZelf, isFalse);
+      final again = make();
+      await again.load();
+      expect(again.handicapZelf, isFalse);
     });
   });
 
@@ -429,6 +525,7 @@ void main() {
       await service.finish();
       await service.setGoal('driver_corridor', 0.6);
       await service.setHandicap(12);
+      await service.setHandicapZelf(true);
       await service.setFixedDistance('wedge_three', 80);
       final text = await service.buildBackup(modus: 'donker', taal: 'engels');
 
@@ -444,7 +541,23 @@ void main() {
       expect(other.finished.length, 1);
       expect(DrillGoals.custom['driver_corridor'], 0.6);
       expect(other.manualHandicap, 12);
+      expect(other.handicapZelf, isTrue);
       expect(other.fixedDistances['wedge_three'], 80);
+    });
+
+    test('a backup without the switch restores it as off', () async {
+      final service = make(withCloud: false);
+      await service.load();
+      await service.setHandicap(18);
+      await service.setHandicapZelf(true);
+      final old = Backup.build(
+        sessions: const [],
+        now: now,
+        settings: const BackupSettings(handicap: 12),
+      );
+      await service.restoreBackup(Backup.parse(old), replace: true);
+      expect(service.manualHandicap, 12);
+      expect(service.handicapZelf, isFalse);
     });
 
     test('replace hides sessions that are not in the file', () async {

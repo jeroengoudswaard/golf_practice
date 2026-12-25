@@ -25,6 +25,11 @@ better. The design follows Gym Tracker: four tabs, cards, Dutch and English.
   shots stay removed and the latest edit wins.
 - Strokes gained comes from `users/{uid}/rondes`, written by the strokes_gained
   app when it is signed in with the same Google account.
+- The handicap comes from `users/{uid}/profiel/speler` (`berekend`, calculated
+  by strokes_gained from the latest 20 rounds), then the latest round, then
+  the handicap typed in More, then 36. With "Choose my own handicap" on, the
+  typed handicap wins. Reading `profiel` needs the Firestore rule in
+  `firestore.rules.example`.
 - Own drills, goals and the bag stay on the device.
 - See `firestore.rules.example` for the Firestore rule.
 
