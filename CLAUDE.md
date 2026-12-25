@@ -43,8 +43,8 @@ laatste 20 rondes berekende handicap.
    aanpassen (nu staat er dat de laatste ronde geldt).
 5. `backup.dart`: `handicapZelf` meenemen en terugzetten (zelfde merge-regels als
    `handicap`; ontbreekt het veld, dan uit).
-6. `firestore.rules.example` en README: de leesregel voor `profiel` noemen (de
-   regel zelf staat in de CLAUDE.md van strokes_gained).
+6. README: noemen dat `profiel` gelezen wordt. De live regel voor
+   `users/{uid}/{document=**}` dekt dit al; Firestore-regels niet aanpassen.
 
 ### Tests (`test/practice_service_test.dart`, `levels_test.dart`)
 
@@ -56,4 +56,4 @@ laatste 20 rondes berekende handicap.
 ### Afronden
 
 `CHANGELOG.md` en `version:` in `pubspec.yaml` bijwerken. Uitrollen kan pas na
-strokes_gained en de Firestore-regel; tot dan werkt de terugval.
+strokes_gained; tot dan werkt de terugval.
