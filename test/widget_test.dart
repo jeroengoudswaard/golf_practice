@@ -401,7 +401,7 @@ void main() {
     await pump(tester);
     await tester.tap(find.text('Drills').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Driver in de corridor'));
+    await tester.tap(find.text('Driver: corridor'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('te_makkelijk')), findsOneWidget);
     expect(find.textContaining('Te makkelijk? Maak de corridor half zo breed.'),
