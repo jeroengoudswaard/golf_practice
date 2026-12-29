@@ -5,7 +5,9 @@
 ### Changed
 - New Dutch drill names: shorter names for the driver, woods and long iron
   drills, and clearer ones for some wedge, chipping and putting drills. The
-  area "Hout en hybrides" is now "Houten". English is unchanged.
+  area "Hout en hybrides" is now "Houten". Drills with the same name in two
+  areas start with the area ("Driver: corridor", "Houten: corridor").
+  English is unchanged.
 
 ## 0.6.0 - 2026-12-25
 
