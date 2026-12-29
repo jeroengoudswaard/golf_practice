@@ -143,7 +143,7 @@ class AppStrings {
   // ── Areas, drills, scoring ──────────────────────────────────────────
   String gebied(PracticeArea a) => switch (a) {
         PracticeArea.driver => 'Driver',
-        PracticeArea.woods => _t('Hout en hybrides', 'Woods and hybrids'),
+        PracticeArea.woods => _t('Houten', 'Woods and hybrids'),
         PracticeArea.longIrons => _t('Lange ijzers', 'Long irons'),
         PracticeArea.wedges => 'Wedges',
         PracticeArea.chipping => _t('Chippen', 'Chipping'),
@@ -151,27 +151,27 @@ class AppStrings {
       };
 
   static const Map<String, (String, String)> _drillNamen = {
-    'driver_corridor': ('Driver in de corridor', 'Driver corridor'),
+    'driver_corridor': ('Corridor', 'Driver corridor'),
     'driver_random': ('Driver op wisselende lengte', 'Driver random length'),
-    'driver_shape_call': ('Driver: roep de vorm', 'Driver: call the shape'),
-    'driver_shape_ladder': ('Driver vormladder', 'Driver shape ladder'),
-    'driver_start_line': ('Driver op startlijn', 'Driver start line'),
-    'woods_corridor': ('Hout in de corridor', 'Woods corridor'),
-    'woods_carry': ('Hout carry-ladder', 'Woods carry ladder'),
-    'woods_target': ('Hout op doel', 'Woods to target'),
-    'irons_carry': ('IJzers carry-ladder', 'Irons carry ladder'),
-    'irons_gate': ('IJzers door de poort', 'Irons through the gate'),
+    'driver_shape_call': ('Benoem de balvlucht', 'Driver: call the shape'),
+    'driver_shape_ladder': ('Balvluchtladder', 'Driver shape ladder'),
+    'driver_start_line': ('Startlijn', 'Driver start line'),
+    'woods_corridor': ('Corridor', 'Woods corridor'),
+    'woods_carry': ('Luchtafstandladder', 'Woods carry ladder'),
+    'woods_target': ('Op doel', 'Woods to target'),
+    'irons_carry': ('Luchtafstandladder', 'Irons carry ladder'),
+    'irons_gate': ('Door de poort', 'Irons through the gate'),
     'irons_random': ('IJzers op wisselende lengte', 'Irons random length'),
-    'irons_shape_call': ('IJzers: roep de vorm', 'Irons: call the shape'),
-    'wedge_random': ('Wedges op wisselende lengte', 'Wedges random length'),
-    'wedge_ladder': ('Wedge-ladder', 'Wedge ladder'),
+    'irons_shape_call': ('Benoem de balvlucht', 'Irons: call the shape'),
+    'wedge_random': ('Wedges van wisselende lengte', 'Wedges random length'),
+    'wedge_ladder': ('Wedge-afstandsladder', 'Wedge ladder'),
     'wedge_three': ('Wedge naar vaste afstand', 'Wedge to a fixed distance'),
     'chip_25m': ('Chippen vanaf vaste afstand', 'Chip from a fixed distance'),
-    'chip_landing': ('Chippen op landingsplek', 'Chip to a landing spot'),
+    'chip_landing': ('Chippen naar landingsplek', 'Chip to a landing spot'),
     'chip_slope': ('Chippen naar een hellende green', 'Chip to a sloping green'),
     'putt_lag': ('Lange putts', 'Lag putts'),
     'putt_pressure': ('Korte putts onder druk', 'Pressure putts'),
-    'putt_random': ('Putts op wisselende lengte', 'Random putts'),
+    'putt_random': ('Putts van wisselende lengte', 'Random putts'),
   };
 
   String drillNaam(Drill d) {

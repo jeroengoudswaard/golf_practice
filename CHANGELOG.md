@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.1 - 2026-12-29
+
+### Changed
+- New Dutch drill names: shorter names for the driver, woods and long iron
+  drills, and clearer ones for some wedge, chipping and putting drills. The
+  area "Hout en hybrides" is now "Houten". English is unchanged.
+
 ## 0.6.0 - 2026-12-25
 
 ### Added
