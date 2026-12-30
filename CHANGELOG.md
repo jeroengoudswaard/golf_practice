@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Progress per club for driver, woods, iron and wedge drills: hits per club,
+  and the average miss in carry drills. Session cards name the clubs used.
+- Corridor drills set the corridor per club: 20 m left or right with the
+  driver, 15 m with a 4 iron, 12 m with a 7 iron, 8 m with a PW. The width
+  follows the club you choose during the session.
+- Corridor drills set the target per club: your average carry with that
+  club (from your carry drills), or a typical carry until you have one. Each
+  shot keeps the target of its club. A fixed distance can no longer be set
+  for these drills.
+
+### Changed
+- Dutch: the Progress tab is now "Voortgang"; "luchtafstandladder" is now
+  "carryladder"; "Door de poort" is now "IJzers: corridor" (Irons corridor).
+
 ## 0.6.1 - 2026-12-29
 
 ### Changed

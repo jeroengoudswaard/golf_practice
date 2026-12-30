@@ -290,6 +290,30 @@ void main() {
     expect(service.recommendations.first.drill.area, PracticeArea.putting);
   });
 
+  test('corridor: the target follows the club and your carry', () async {
+    final service = make();
+    await service.load();
+    // Three 7-iron carries in a carry drill: average 142 m.
+    await service.start(DrillCatalog.byId('irons_carry'));
+    await service.selectClub('7i');
+    for (final c in ['140', '142', '144']) {
+      await service.recordShot(measured: c);
+    }
+    await service.finish();
+    expect(service.corridorTarget('7i'), 142);
+
+    final corridor = DrillCatalog.byId('irons_gate');
+    expect(PracticeService.canSetDistance(corridor), isFalse);
+    await service.start(corridor);
+    await service.selectClub('7i');
+    await service.recordShot(hit: true);
+    await service.selectClub('PW');
+    await service.recordShot(hit: false);
+    final shots = service.active!.shots;
+    expect(shots[0].targetMeters, 142);
+    expect(shots[1].targetMeters, 100); // no PW carries: a typical carry
+  });
+
   test('custom drills are saved, listed and removable', () async {
     final service = make();
     await service.load();

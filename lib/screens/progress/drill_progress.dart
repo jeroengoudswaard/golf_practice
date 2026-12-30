@@ -52,6 +52,9 @@ class DrillProgress extends StatelessWidget {
         final sterren = p == null || niveaus == null
             ? null
             : DrillLevels.stars(drillId, p.value, DrillGoals.handicap);
+        final perClub = ClubStats.appliesTo(drill)
+            ? ClubStats.of(sessies, drillId)
+            : const <String, ClubResult>{};
         final vormen = drill.shape
             ? ShapeStats.of(sessies, drillId)
             : const <ShotShape, ShapeResult>{};
@@ -138,6 +141,42 @@ class DrillProgress extends StatelessWidget {
                   s: s,
                 ),
               ),
+              if (perClub.isNotEmpty) ...[
+                SectieKop(donker: d, tekst: s.perClubKop),
+                CardContainer(
+                  key: const Key('per_club'),
+                  donker: d,
+                  padding: EdgeInsets.zero,
+                  child: Column(
+                    children: [
+                      for (final e in perClub.entries) ...[
+                        if (e.key != perClub.keys.first)
+                          Divider(height: 1, color: AppKleuren.kaartRand(d)),
+                        ListTile(
+                          dense: true,
+                          title: Text(s.club(e.key),
+                              style: TextStyle(
+                                  color: AppKleuren.tekst(d),
+                                  fontSize: AppMaten.fsGroot,
+                                  fontWeight: FontWeight.w600)),
+                          subtitle: Text(
+                              e.value.averageMiss == null
+                                  ? s.slagen(e.value.shots)
+                                  : '${s.gemiddeldeAfwijking}: ${s.meters(e.value.averageMiss!)}',
+                              style: TextStyle(color: AppKleuren.tekstMos(d))),
+                          trailing: Text(
+                              s.raakVan(e.value.hits, e.value.shots),
+                              style: TextStyle(
+                                  color: AppKleuren.tekstZacht(d),
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures()
+                                  ])),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
               if (vormen.isNotEmpty) ...[
                 SectieKop(donker: d, tekst: s.perVormKop),
                 CardContainer(

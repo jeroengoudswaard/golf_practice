@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../models/club.dart';
+import '../models/corridor.dart';
 import '../models/drill.dart';
 import '../models/drill_catalog.dart';
 import '../models/drill_goals.dart';
@@ -21,6 +22,7 @@ import 'backup.dart';
 import 'cloud.dart';
 import 'drill_store.dart';
 import 'practice_recommendations.dart';
+import 'practice_stats.dart';
 import 'sg_profile.dart';
 import 'shot_logic.dart';
 import 'storage_choice.dart';
@@ -201,8 +203,13 @@ class PracticeService extends ChangeNotifier {
   }
 
   /// Built-in drills with a fixed target can get their own distance.
+  /// Corridor drills take the target from the club instead.
   static bool canSetDistance(Drill d) =>
-      !d.isCustom && d.mode == TargetMode.fixed;
+      !d.isCustom && d.mode == TargetMode.fixed && !Corridor.appliesTo(d);
+
+  /// The target in a corridor drill: your average carry with [clubId].
+  double corridorTarget(String clubId) =>
+      Corridor.target(clubId, ClubCarry.of(_all));
 
   /// [meters] null brings back the standard distance.
   Future<void> setFixedDistance(String drillId, double? meters) async {
@@ -346,8 +353,10 @@ class PracticeService extends ChangeNotifier {
       meters = ShotScoring.parseMeters(measured ?? '');
       if (meters == null) return ShotOutcome.invalidMeasurement;
     }
-    final target = session.nextTarget ??
-        TargetPlanner.next(drill, session.shots.length, _random);
+    final target = Corridor.appliesTo(drill)
+        ? corridorTarget(club)
+        : session.nextTarget ??
+            TargetPlanner.next(drill, session.shots.length, _random);
     final index = session.shots.isEmpty ? 0 : session.shots.last.index + 1;
     final shape = ShapePlanner.next(drill, session.id, index);
     final shot = PracticeShot(
