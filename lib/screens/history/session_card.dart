@@ -4,6 +4,7 @@ import '../../app_config.dart';
 import '../../l10n/app_strings.dart';
 import '../../models/practice_session.dart';
 import '../../services/practice_service.dart';
+import '../../services/practice_stats.dart';
 import '../../services/session_summary.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common/card_container.dart';
@@ -69,7 +70,16 @@ class SessionCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '${s.datum(sessie.startedAt)} · ${s.slagen(sum.shots)}',
+                  [
+                    s.datum(sessie.startedAt),
+                    s.slagen(sum.shots),
+                    // Which club(s), so two sessions of the same drill with
+                    // different clubs are easy to tell apart.
+                    if (ClubStats.appliesTo(sessie.drill) && sum.clubs.isNotEmpty)
+                      sum.clubs.map(s.club).join(', '),
+                  ].join(' · '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                       color: AppKleuren.tekstMos(d), fontSize: AppMaten.fsKlein),
                 ),

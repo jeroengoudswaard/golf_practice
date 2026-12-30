@@ -1,4 +1,5 @@
 import '../models/club.dart';
+import '../models/corridor.dart';
 import '../models/drill.dart';
 import '../models/practice_shot.dart';
 import '../models/shot_shape.dart';
@@ -123,7 +124,7 @@ class AppStrings {
   String get appNaam => 'Shot Wizard';
   String get tabOefenen => _t('Oefenen', 'Practice');
   String get tabDrills => 'Drills';
-  String get tabProgress => 'Progress';
+  String get tabProgress => _t('Voortgang', 'Progress');
   String get tabMeer => _t('Meer', 'More');
 
   // ── General ─────────────────────────────────────────────────────────
@@ -157,10 +158,10 @@ class AppStrings {
     'driver_shape_ladder': ('Balvluchtladder', 'Driver shape ladder'),
     'driver_start_line': ('Startlijn', 'Driver start line'),
     'woods_corridor': ('Houten: corridor', 'Woods corridor'),
-    'woods_carry': ('Houten: luchtafstandladder', 'Woods carry ladder'),
+    'woods_carry': ('Houten: carryladder', 'Woods carry ladder'),
     'woods_target': ('Op doel', 'Woods to target'),
-    'irons_carry': ('IJzers: luchtafstandladder', 'Irons carry ladder'),
-    'irons_gate': ('Door de poort', 'Irons through the gate'),
+    'irons_carry': ('IJzers: carryladder', 'Irons carry ladder'),
+    'irons_gate': ('IJzers: corridor', 'Irons corridor'),
     'irons_random': ('IJzers op wisselende lengte', 'Irons random length'),
     'irons_shape_call': ('IJzers: benoem de balvlucht', 'Irons: call the shape'),
     'wedge_random': ('Wedges van wisselende lengte', 'Wedges random length'),
@@ -184,8 +185,8 @@ class AppStrings {
   bool heeftNaam(String id) => _drillNamen.containsKey(id);
 
   static const _uitleg = <String, (String, String)>{
-    'driver_corridor': ('Kies een doel op de range en denk er een fairway omheen. Sla elke bal op dezelfde lijn.',
-        'Pick a target on the range and imagine a fairway around it. Hit every ball on the same line.'),
+    'driver_corridor': ('Kies een doel op de range en denk er een fairway omheen. Sla elke bal op dezelfde lijn. Het doel is je gemiddelde carry met de gekozen club.',
+        'Pick a target on the range and imagine a fairway around it. Hit every ball on the same line. The target is your average carry with the chosen club.'),
     'driver_random': ('Elke slag een andere doelafstand, zoals op de baan. Denk een fairway rond elk doel.',
         'A different target distance every shot, like on the course. Imagine a fairway around each target.'),
     'driver_shape_call': ('De app roept per bal fade of draw, zoals op de baan. Leg een stok neer als startlijn en denk een fairway rond je doel. Raak = de bal buigt de geroepen kant op en eindigt in de fairway.',
@@ -196,16 +197,16 @@ class AppStrings {
         'The app calls fade or draw for every ball. Pick a flag as your target. Hit = the ball curves the way it was called and finishes at the target.'),
     'driver_start_line': ('Leg een club of stok neer als startlijn. Raak = de bal start op die lijn.',
         'Lay down a club or stick as a start line. Hit = the ball starts on that line.'),
-    'woods_corridor': ('Hout of hybride naar een wisselend doel, met een fairway eromheen.',
-        'Wood or hybrid to a changing target, with a fairway around it.'),
+    'woods_corridor': ('Hout of hybride naar een doel met een fairway eromheen. Het doel is je gemiddelde carry met de gekozen club.',
+        'Wood or hybrid to a target with a fairway around it. The target is your average carry with the chosen club.'),
     'woods_carry': ('Hout of hybride op een ladder: de doelafstand loopt op en weer af. Vul de carry in.',
         'Wood or hybrid on a ladder: the target goes up and back down. Enter the carry.'),
     'woods_target': ('Eén vast doel met hout of hybride. Raak = binnen de marge van het doel.',
         'One fixed target with a wood or hybrid. Hit = within the tolerance of the target.'),
     'irons_carry': ('Lange ijzers op een ladder: de doelafstand loopt op en weer af. Vul de carry in.',
         'Long irons on a ladder: the target goes up and back down. Enter the carry.'),
-    'irons_gate': ('Zet twee markeringen neer als poort op je doellijn. Raak = de bal gaat door de poort.',
-        'Put down two markers as a gate on your target line. Hit = the ball goes through the gate.'),
+    'irons_gate': ('Kies een doel op de range en denk er een corridor omheen. Raak = de bal eindigt in de corridor. Het doel is je gemiddelde carry met de gekozen club.',
+        'Pick a target on the range and picture a corridor around it. Hit = the ball finishes inside the corridor. The target is your average carry with the chosen club.'),
     'irons_random': ('Lange ijzers naar een wisselend doel. Vul de carry in.',
         'Long irons to a changing target. Enter the carry.'),
     'wedge_random': ('Wedges naar een wisselend doel, van kort tot vol. Vul de carry in.',
@@ -268,6 +269,9 @@ class AppStrings {
           : 'Fade / draw';
       return '$vormen · ${slagen(d.maxShots)}';
     }
+    if (Corridor.appliesTo(d)) {
+      return '${_t('Doel per club', 'Target per club')} · ${slagen(d.maxShots)}';
+    }
     final g = doelOpGreen(d);
     final afstand = d.minDistance == d.maxDistance
         ? meters(d.minDistance, green: g)
@@ -279,8 +283,21 @@ class AppStrings {
   String sessies(int n) =>
       n == 1 ? _t('1 sessie', '1 session') : _t('$n sessies', '$n sessions');
 
+  /// The corridor for [clubId] in a corridor drill, under the target.
+  String corridorRegel(String clubId) {
+    final w = meters(Corridor.halfWidth(clubId));
+    return _t('Raak = binnen $w links of rechts van je doellijn (${club(clubId)})',
+        'Hit = within $w left or right of your target line (${club(clubId)})');
+  }
+
   /// The scoring rule in one sentence.
   String regel(Drill d) {
+    if (Corridor.appliesTo(d)) {
+      String w(String id) => meters(Corridor.halfWidth(id));
+      return _t(
+          'Raak als de bal in de corridor eindigt. Die is smaller bij kortere clubs: ${w('D')} links of rechts met de driver, ${w('4i')} met een 4-ijzer, ${w('7i')} met een 7-ijzer, ${w('PW')} met een PW. Tik Raak of Mis na elke slag.',
+          'Hit when the ball finishes inside the corridor. It is narrower for shorter clubs: ${w('D')} left or right with the driver, ${w('4i')} with a 4 iron, ${w('7i')} with a 7 iron, ${w('PW')} with a PW. Tap Hit or Miss after each shot.');
+    }
     if (d.shape) {
       return _t(
           'Raak als de bal buigt zoals geroepen en op je doel eindigt. Bij mis: tik wat er gebeurde.',
@@ -533,7 +550,7 @@ class AppStrings {
     'woods_corridor': ('Sla vanaf de grond in plaats van van een tee.', 'Hit off the ground instead of off a tee.'),
     'woods_target': ('Kies een kleiner doel, zoals één vlag.', 'Pick a smaller target, such as one flag.'),
     'woods_carry': ('Sla elke bal met een andere club op dezelfde afstand.', 'Hit every ball with a different club to the same distance.'),
-    'irons_gate': ('Zet de poort smaller of verder weg.', 'Make the gate narrower or move it further away.'),
+    'irons_gate': ('Maak de corridor half zo breed.', 'Make the corridor half as wide.'),
     'irons_shape_call': ('Sla ook een hoge en een lage bal: vier vormen in plaats van twee.', 'Add a high and a low ball: four shapes instead of two.'),
     'irons_carry': ('Sla elke trede met één club minder.', 'Hit every step with one club less.'),
     'wedge_random': ('Gebruik één wedge voor alle afstanden.', 'Use one wedge for every distance.'),
@@ -601,6 +618,7 @@ class AppStrings {
   String get resultaat => _t('Resultaat', 'Result');
   String get gemiddeldeRest => _t('Gemiddeld van de hole', 'Average from the hole');
   String get gemiddeldeAfwijking => _t('Gemiddelde afwijking', 'Average miss');
+  String get perClubKop => _t('Per club', 'By club');
   String get trefkans => _t('Raak', 'Hits');
   String get duurLabel => _t('Duur', 'Duration');
   String get mishits => _t('Mishits', 'Mishits');

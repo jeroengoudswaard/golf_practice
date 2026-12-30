@@ -1,3 +1,4 @@
+import '../models/club.dart';
 import '../models/drill.dart';
 import '../models/drill_goals.dart';
 import '../models/drill_levels.dart';
@@ -459,6 +460,56 @@ class ClubCarry {
       for (final e in totals.entries)
         if (e.value.length >= minShots)
           e.key: (e.value.reduce((a, b) => a + b) / e.value.length).round(),
+    };
+  }
+}
+
+/// Results with one club in one drill.
+class ClubResult {
+  ClubResult();
+  int shots = 0, hits = 0, measured = 0;
+  double _missSum = 0;
+
+  /// Average distance from the target for carry drills, else null.
+  double? get averageMiss => measured == 0 ? null : _missSum / measured;
+}
+
+/// Results per club for one drill, in bag order (long to short). For
+/// driver, woods, irons and wedges: there a drill is often played with
+/// more than one club.
+class ClubStats {
+  const ClubStats._();
+
+  static bool appliesTo(Drill d) =>
+      d.area == PracticeArea.driver ||
+      d.area == PracticeArea.woods ||
+      d.area == PracticeArea.longIrons ||
+      d.area == PracticeArea.wedges;
+
+  /// [sessions] are the drill's finished sessions.
+  static Map<String, ClubResult> of(
+      Iterable<PracticeSession> sessions, String drillId) {
+    final raw = <String, ClubResult>{};
+    for (final s in sessions) {
+      if (s.deleted || s.drill.id != drillId) continue;
+      final carry = s.drill.measurement == MeasurementType.carry;
+      for (final x in s.shots) {
+        final r = raw.putIfAbsent(x.clubId, ClubResult.new);
+        r.shots++;
+        if (x.success == true) r.hits++;
+        final m = x.measuredMeters;
+        if (carry && m != null) {
+          r.measured++;
+          r._missSum += (m - x.targetMeters).abs();
+        }
+      }
+    }
+    return {
+      for (final id in [
+        ...GolfClubs.catalog,
+        ...raw.keys.where((k) => !GolfClubs.catalog.contains(k)),
+      ])
+        if (raw[id] != null) id: raw[id]!,
     };
   }
 }

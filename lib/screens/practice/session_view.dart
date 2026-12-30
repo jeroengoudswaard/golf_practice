@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../app_config.dart';
 import '../../l10n/app_strings.dart';
 import '../../models/club.dart';
+import '../../models/corridor.dart';
 import '../../models/drill.dart';
 import '../../models/practice_session.dart';
 import '../../models/shot_shape.dart';
@@ -184,6 +185,10 @@ class _SessionViewState extends State<SessionView> {
                 _DoelKaart(
                     config: widget.config,
                     sessie: sessie,
+                    club: service.club,
+                    corridorDoel: Corridor.appliesTo(sessie.drill)
+                        ? service.corridorTarget(service.club)
+                        : null,
                     vorm: service.nextShape),
                 const SizedBox(height: 12),
                 ClubStrip(
@@ -258,10 +263,21 @@ class _SessionViewState extends State<SessionView> {
 /// The target, big. Measured drills also show the tolerance; Hit/Miss
 /// drills show the rule instead of a meaningless margin.
 class _DoelKaart extends StatelessWidget {
-  const _DoelKaart({required this.config, required this.sessie, this.vorm});
+  const _DoelKaart(
+      {required this.config,
+      required this.sessie,
+      required this.club,
+      this.corridorDoel,
+      this.vorm});
 
   final AppConfig config;
   final PracticeSession sessie;
+
+  /// The chosen club: a corridor drill shows that club's corridor.
+  final String club;
+
+  /// The target in a corridor drill: the chosen club's carry.
+  final double? corridorDoel;
 
   /// The called shape in a shape drill, shown instead of a distance.
   final ShotShape? vorm;
@@ -271,10 +287,11 @@ class _DoelKaart extends StatelessWidget {
     final d = config.isDonker;
     final s = config.strings;
     final drill = sessie.drill;
-    final doel = sessie.nextTarget ?? drill.minDistance;
+    final doel = corridorDoel ?? sessie.nextTarget ?? drill.minDistance;
     final String onder = vorm != null ? s.vormHint(vorm!) : switch (drill.measurement) {
       MeasurementType.carry => 'Carry ${s.marge(drill.tolerance)}',
       MeasurementType.proximity => s.binnen(drill.tolerance),
+      _ when Corridor.appliesTo(drill) => s.corridorRegel(club),
       _ => s.regel(drill),
     };
     return CardContainer(

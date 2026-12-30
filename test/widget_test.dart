@@ -62,7 +62,7 @@ void main() {
       (tester) async {
     await pump(tester);
     expect(find.byType(NavigationBar), findsOneWidget);
-    for (final tab in ['Oefenen', 'Drills', 'Progress', 'Meer']) {
+    for (final tab in ['Oefenen', 'Drills', 'Voortgang', 'Meer']) {
       expect(find.text(tab), findsWidgets);
     }
     expect(find.text('VOLGENDE OEFENING'), findsOneWidget);
@@ -183,6 +183,59 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Erin'));
     await tester.pumpAndSettle();
     expect(service.active!.shots.single.success, isTrue);
+  });
+
+  testWidgets('corridor: the width follows the chosen club', (tester) async {
+    await pump(tester);
+    await doe(tester, service.start(DrillCatalog.byId('irons_gate')));
+    await doe(tester, service.selectClub('7i'));
+    await tester.pumpAndSettle();
+    expect(find.text('IJzers: corridor'), findsOneWidget);
+    expect(find.textContaining('binnen 12 m links of rechts van je doellijn'),
+        findsOneWidget);
+    // No carry data yet: a typical carry for the club is the target.
+    expect(tester.widget<Text>(find.byKey(const Key('doel'))).data, '130 m');
+    await doe(tester, service.selectClub('PW'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('binnen 8 m links of rechts van je doellijn'),
+        findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('doel'))).data, '100 m');
+  });
+
+  testWidgets('Voortgang: results per club, and clubs on the session card',
+      (tester) async {
+    await pump(tester);
+    await doe(tester, service.start(DrillCatalog.byId('irons_gate')));
+    await doe(tester, service.selectClub('7i'));
+    for (var i = 0; i < 3; i++) {
+      await doe(tester, service.recordShot(hit: true));
+    }
+    await doe(tester, service.selectClub('5i'));
+    await doe(tester, service.recordShot(hit: false));
+    await doe(tester, service.finish());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Voortgang').last);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('IJzers: corridor'), 200);
+    await tester.tap(find.text('IJzers: corridor'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.byKey(const Key('per_club')), 200);
+    final kaart = find.byKey(const Key('per_club'));
+    expect(find.descendant(of: kaart, matching: find.text('3 van 3 raak')),
+        findsOneWidget);
+    expect(find.descendant(of: kaart, matching: find.text('0 van 1 raak')),
+        findsOneWidget);
+    // Bag order: the 5 iron before the 7 iron.
+    final rijen = tester
+        .widgetList<ListTile>(
+            find.descendant(of: kaart, matching: find.byType(ListTile)))
+        .map((t) => (t.title as Text).data)
+        .toList();
+    expect(rijen, ['5-ijzer', '7-ijzer']);
+    // The session card names the clubs, in order of first use.
+    await tester.scrollUntilVisible(
+        find.textContaining('4 slagen · 7-ijzer, 5-ijzer'), 200);
+    expect(find.textContaining('4 slagen · 7-ijzer, 5-ijzer'), findsOneWidget);
   });
 
   testWidgets('shape ladder: the call replaces the distance, one tap per ball',
@@ -534,7 +587,7 @@ void main() {
   testWidgets('Progress is empty until a session is finished',
       (tester) async {
     await pump(tester);
-    await tester.tap(find.text('Progress').last);
+    await tester.tap(find.text('Voortgang').last);
     await tester.pumpAndSettle();
     expect(find.text('Nog geen afgeronde sessies'), findsOneWidget);
 
