@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0 - 2026-12-30
 
 ### Added
 - Progress per club for driver, woods, iron and wedge drills: hits per club,
