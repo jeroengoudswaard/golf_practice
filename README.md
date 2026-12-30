@@ -28,8 +28,8 @@ better. The design follows Gym Tracker: four tabs, cards, Dutch and English.
 - The handicap comes from `users/{uid}/profiel/speler` (`berekend`, calculated
   by strokes_gained from the latest 20 rounds), then the latest round, then
   the handicap typed in More, then 36. With "Choose my own handicap" on, the
-  typed handicap wins. Reading `profiel` needs the Firestore rule in
-  `firestore.rules.example`.
+  typed handicap wins. Reading `profiel` needs no extra Firestore rule: the
+  live rule for `users/{uid}/{document=**}` already covers it.
 - Own drills, goals and the bag stay on the device.
 - See `firestore.rules.example` for the Firestore rule.
 
